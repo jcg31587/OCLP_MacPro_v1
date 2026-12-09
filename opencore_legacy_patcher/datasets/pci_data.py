@@ -793,7 +793,7 @@ class amd_ids:
         0x6790,  # Unknown
         0x6798,  # HD 7970/8970 OEM / R9 280X / D700
         0x679A,  # HD 7950/8950 OEM / R9 280
-        0x679E,  # HD 7870 XT
+        0x679E,  # HD 7870 XT / D500
         0x6780,  # W9000
         # AMDVerdeGraphicsAccelerator - AMD7000Controller
         0x6820,  # HD 8890M / R9 M275X/M375X / M5100

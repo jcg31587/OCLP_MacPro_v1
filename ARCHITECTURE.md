@@ -241,7 +241,7 @@ All patchsets derive from `BasePatchset` (`opencore_legacy_patcher/sys_patch/pat
 
 | Patchset Class | Module (`opencore_legacy_patcher/sys_patch/patchsets/hardware/...`) | Variant | Graphics Subclass | KDK Required | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `AMDLegacyGCN` | `graphics/amd_legacy_gcn.py` | Graphics | `METAL_31001_GRAPHICS` | `>= ventura` | Covers Dual FirePro D500 (`Legacy_GCN_7000`, `0x1002:0x679A`); skipped when `rosetta_active=True`. Uses `12.5` / `12.5-24` / `12.5-25` bronze bundles + `AMDOpenCL`, `MontereyGVA`, `MontereyOpenCL`, and `TahoeGraphics`. |
+| `AMDLegacyGCN` | `graphics/amd_legacy_gcn.py` | Graphics | `METAL_31001_GRAPHICS` | `>= ventura` | Covers Dual FirePro D500 (`Legacy_GCN_7000`, `0x1002:0x679E`); skipped when `rosetta_active=True`. Uses `12.5` / `12.5-24` / `12.5-25` bronze bundles + `AMDOpenCL`, `MontereyGVA`, `MontereyOpenCL`, and `TahoeGraphics`. |
 | `ModernWireless` | `networking/modern_wireless.py` | Networking | `N/A` | `False` | Covers Broadcom BCM4360 (`AirportBrcmNIC`) on Sonoma+; implements `requires_unpatch()` across OS/OCLP changes. |
 | `ModernAudio` | `misc/modern_audio.py` | Misc | `N/A` | `>= tahoe` | Restores `AppleHDA.kext` (`26.0 Beta 1`) on macOS 26 Tahoe when `SecureBootModel is None`. |
 
@@ -270,7 +270,7 @@ All patchsets derive from `BasePatchset` (`opencore_legacy_patcher/sys_patch/pat
 
 | Model | Board ID | CPU Gen (`CPUGen`) | Max Native OS | `SupportedSMBIOS` | `model_array.MacPro` | Key Traits |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `MacPro6,1` | `Mac-F60DEB81FF30ACF6` | `ivy_bridge` (6) | Monterey (21) | **Yes** | **Yes** | Late 2013 cylinder; Dual FirePro D500 (`0x1002:0x679A`, `Legacy_GCN_7000`), Broadcom BCM4360 (`AirportBrcmNIC`), Dual Broadcom BCM57762 (`0x14E4:0x1686`), PCIe NVMe (`IOS3XeFamily` stock or 3rd-party NVMe). |
+| `MacPro6,1` | `Mac-F60DEB81FF30ACF6` | `ivy_bridge` (6) | Monterey (21) | **Yes** | **Yes** | Late 2013 cylinder; Dual FirePro D500 (`0x1002:0x679E`, `Legacy_GCN_7000`), Broadcom BCM4360 (`AirportBrcmNIC`), Dual Broadcom BCM57762 (`0x14E4:0x1686`), PCIe NVMe (`IOS3XeFamily` stock or 3rd-party NVMe). |
 | `MacPro7,1` | `Mac-27AD2F918AE68F61` | `coffee_lake` (11) | `max_os` (99) | No (spoof target) | No | Used when `serial_settings` is `Minimal` / `Moderate` / `Advanced`; provides `Board ID` target for `AGPM-Override.kext`, `USB-Map*.kext`, and `PlatformInfo`. |
 
 ### 5.2 Exact `MacPro6,1` Code Paths Across Subsystems

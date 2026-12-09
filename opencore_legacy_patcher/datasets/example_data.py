@@ -15,7 +15,7 @@ class MacPro:
         gpus=[
             device_probe.AMD(
                 vendor_id=0x1002,
-                device_id=0x679A,
+                device_id=0x679E,
                 class_code=0x030000,
                 name="GFX1",
                 model="AMD FirePro D500",
@@ -24,7 +24,7 @@ class MacPro:
             ),
             device_probe.AMD(
                 vendor_id=0x1002,
-                device_id=0x679A,
+                device_id=0x679E,
                 class_code=0x030000,
                 name="GFX2",
                 model="AMD FirePro D500",
@@ -35,7 +35,7 @@ class MacPro:
         igpu=None,
         dgpu=device_probe.AMD(
             vendor_id=0x1002,
-            device_id=0x679A,
+            device_id=0x679E,
             class_code=0x030000,
             name="GFX1",
             model="AMD FirePro D500",
@@ -96,7 +96,7 @@ class MacPro:
         gpus=[
             device_probe.AMD(
                 vendor_id=0x1002,
-                device_id=0x679A,
+                device_id=0x679E,
                 class_code=0x030000,
                 name="GFX1",
                 model="AMD FirePro D500",
@@ -105,7 +105,7 @@ class MacPro:
             ),
             device_probe.AMD(
                 vendor_id=0x1002,
-                device_id=0x679A,
+                device_id=0x679E,
                 class_code=0x030000,
                 name="GFX2",
                 model="AMD FirePro D500",
@@ -116,7 +116,7 @@ class MacPro:
         igpu=None,
         dgpu=device_probe.AMD(
             vendor_id=0x1002,
-            device_id=0x679A,
+            device_id=0x679E,
             class_code=0x030000,
             name="GFX1",
             model="AMD FirePro D500",

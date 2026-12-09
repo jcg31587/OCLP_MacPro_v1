@@ -7,6 +7,7 @@ import plistlib
 import tempfile
 import subprocess
 import re
+import packaging.version
 
 from pathlib import Path
 
@@ -145,15 +146,18 @@ fi
         return False
 
 
-    def list_disk_to_format(self) -> dict:
+    def list_disk_to_format(self, min_size: int = 15032385536) -> dict:
         """
         List applicable disks for macOS installer creation
         Only lists disks that are:
-        - 14GB or larger
+        - min_size or larger (defaults to 14GiB; macOS 26 Tahoe requires 20GiB+)
         - External
 
         Current limitations:
         - Does not support PCIe based SD cards readers
+
+        Parameters:
+            min_size (int): Minimum disk size in bytes
 
         Returns:
             dict: Dictionary of disks
@@ -185,13 +189,13 @@ fi
                 continue
 
         for disk in all_disks:
-            # Strip disks that are under 14GB (15,032,385,536 bytes)
+            # Strip disks that are under min_size (default 14GiB; 20GiB for macOS 26 Tahoe)
             # createinstallmedia isn't great at detecting if a disk has enough space
-            if not any(all_disks[disk]['size'] > 15032385536 for partition in all_disks[disk]):
+            if all_disks[disk]['size'] <= min_size:
                 continue
             # Strip internal disks as well (avoid user formatting their SSD/HDD)
             # Ensure user doesn't format their boot drive
-            if not any(all_disks[disk]['removable'] is False for partition in all_disks[disk]):
+            if all_disks[disk]['removable'] is not False:
                 continue
 
             list_disks.update({
@@ -302,7 +306,13 @@ class LocalInstallerCatalog:
             })
 
         # Sort Applications by version
-        application_list = {k: v for k, v in sorted(application_list.items(), key=lambda item: item[1]["Version"])}
+        def _version_sort_key(item):
+            try:
+                return (0, packaging.version.parse(item[1]["Version"]))
+            except packaging.version.InvalidVersion:
+                return (1, packaging.version.Version("0"))
+
+        application_list = {k: v for k, v in sorted(application_list.items(), key=_version_sort_key)}
         return application_list
 
 

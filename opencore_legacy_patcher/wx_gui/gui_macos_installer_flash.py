@@ -163,9 +163,11 @@ class macOSInstallerFlashFrame(wx.Frame):
         # Set size of frame
         self.SetSize((-1, progress_bar.GetPosition()[1] + progress_bar.GetSize()[1] + 40))
 
+        min_disk_size = 21474836480 if installer['OS'] >= os_data.os_data.tahoe else 15032385536
+
         # Fetch local disks
         def _fetch_disks():
-            self.available_disks = macos_installer_handler.InstallerCreation().list_disk_to_format()
+            self.available_disks = macos_installer_handler.InstallerCreation().list_disk_to_format(min_size=min_disk_size)
 
             # Need to clean up output on pre-Sierra
             # Disk images are mixed in with regular disks (ex. payloads.dmg)
@@ -206,7 +208,8 @@ class macOSInstallerFlashFrame(wx.Frame):
                     disk_button.SetDefault()
                 spacer += 25
         else:
-            disk_button = wx.StaticText(self.frame_modal, label="No disks found", pos=(-1, warning_label.GetPosition()[1] + warning_label.GetSize()[1] + 5))
+            no_disk_label = "No disks found (32GB+ USB required for macOS 26)" if installer['OS'] >= os_data.os_data.tahoe else "No disks found"
+            disk_button = wx.StaticText(self.frame_modal, label=no_disk_label, pos=(-1, warning_label.GetPosition()[1] + warning_label.GetSize()[1] + 5))
             disk_button.SetFont(gui_support.font_factory(13, wx.FONTWEIGHT_BOLD))
             disk_button.Centre(wx.HORIZONTAL)
 
@@ -281,7 +284,7 @@ class macOSInstallerFlashFrame(wx.Frame):
             return
 
         # Base Size
-        estimated_size = 16000
+        estimated_size = 20000 if installer['OS'] >= os_data.os_data.tahoe else 16000
         # AutoPkg (700MB~)
         estimated_size += 700 if installer['OS'] >= os_data.os_data.big_sur else 0
         # KDK (700MB~, and overhead for copying to installer)
@@ -313,7 +316,7 @@ class macOSInstallerFlashFrame(wx.Frame):
                 bytes_written = int(bytes_written)
             except:
                 bytes_written = 0
-            wx.CallAfter(progress_bar.SetValue, bytes_written)
+            wx.CallAfter(progress_bar.SetValue, min(max(bytes_written, 0), estimated_size))
 
             wx.Yield()
             thread.join(timeout=self.constants.thread_sleep_interval)
@@ -463,8 +466,7 @@ class macOSInstallerFlashFrame(wx.Frame):
         subprocess.run(["/bin/mkdir", "-p", f"{path}/Library/Packages/"])
         subprocess.run(generate_copy_arguments(self.constants.installer_pkg_path, f"{path}/Library/Packages/"))
 
-        # Chainload KDK and Metallib
-        self._chainload_metallib(os_version["ProductBuildVersion"], os_version["ProductVersion"], Path(path + "/Library/Packages/"))
+        # Chainload KDK (MacPro6,1 D500 / AMDLegacyGCN does not require MetallibSupportPkg)
         self._kdk_chainload(os_version["ProductBuildVersion"], os_version["ProductVersion"], Path(path + "/Library/Packages/"))
 
 
