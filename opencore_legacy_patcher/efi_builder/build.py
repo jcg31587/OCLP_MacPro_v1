@@ -21,7 +21,6 @@ from .networking import (
     wireless
 )
 from . import (
-    bluetooth,
     firmware,
     graphics_audio,
     support,
@@ -76,7 +75,6 @@ class BuildOpenCore:
             wired.BuildWiredNetworking,
             wireless.BuildWirelessNetworking,
             graphics_audio.BuildGraphicsAudio,
-            bluetooth.BuildBluetooth,
             storage.BuildStorage,
             smbios.BuildSMBIOS,
             security.BuildSecurity,

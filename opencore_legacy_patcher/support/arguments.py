@@ -232,10 +232,6 @@ If you plan to create the USB for another machine, please select the "Change Mod
             logging.info("- Set Vault configuration")
             self.constants.vault = True
 
-        if self.args.firewire:
-            logging.info("- Set FireWire Boot configuration")
-            self.constants.firewire_boot = True
-
         if self.args.nvme:
             logging.info("- Set NVMe Boot configuration")
             self.constants.nvme_boot = True
@@ -243,14 +239,6 @@ If you plan to create the USB for another machine, please select the "Change Mod
         if self.args.wlan:
             logging.info("- Set Wake on WLAN configuration")
             self.constants.enable_wake_on_wlan = True
-
-        if self.args.disable_tb:
-            logging.info("- Set Disable Thunderbolt configuration")
-            self.constants.disable_tb = True
-
-        if self.args.force_surplus:
-            logging.info("- Forcing SurPlus override configuration")
-            self.constants.force_surplus = True
 
         if self.args.moderate_smbios:
             logging.info("- Set Moderate SMBIOS Patching configuration")

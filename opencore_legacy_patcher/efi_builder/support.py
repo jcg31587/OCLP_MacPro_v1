@@ -231,9 +231,6 @@ class BuildSupport:
         # Remove unused plugins inside of kexts
         # Following plugins are sometimes unused as there's different variants machines need
         known_unused_plugins = [
-            "AirPortBrcm4331.kext",
-            "AirPortAtheros40.kext",
-            "AppleAirPortBrcm43224.kext",
             "AirPortBrcm4360_Injector.kext",
             "AirPortBrcmNIC_Injector.kext"
         ]

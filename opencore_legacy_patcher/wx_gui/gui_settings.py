@@ -22,7 +22,6 @@ from ..wx_gui import (
 from ..support import (
     global_settings,
     defaults,
-    generate_smbios,
     network_handler,
     subprocess_wrapper
 )
@@ -30,8 +29,7 @@ from ..datasets import (
     model_array,
     sip_data,
     smbios_data,
-    os_data,
-    cpu_data
+    os_data
 )
 
 
@@ -247,34 +245,11 @@ class SettingsFrame(wx.Frame):
         """
 
         models = [model for model in smbios_data.smbios_dictionary if "_" not in model and " " not in model and smbios_data.smbios_dictionary[model]["Board ID"] is not None]
-        socketed_imac_models = ["iMac9,1", "iMac10,1", "iMac11,1", "iMac11,2", "iMac11,3", "iMac12,1", "iMac12,2"]
-        socketed_gpu_models = socketed_imac_models + ["MacPro3,1", "MacPro4,1", "MacPro5,1", "Xserve2,1", "Xserve3,1"]
 
         settings = {
             "Build": {
                 "General": {
                     "type": "title",
-                },
-                "FireWire Booting": {
-                    "type": "checkbox",
-                    "value": self.constants.firewire_boot,
-                    "variable": "firewire_boot",
-                    "description": [
-                        "Enable booting macOS from",
-                        "FireWire drives.",
-                    ],
-                    "condition": not (generate_smbios.check_firewire(self.constants.custom_model or self.constants.computer.real_model) is False)
-                },
-                "XHCI Booting": {
-                    "type": "checkbox",
-                    "value": self.constants.xhci_boot,
-                    "variable": "xhci_boot",
-                    "description": [
-                        "Enable booting macOS from add-in",
-                        "USB 3.0 expansion cards on systems",
-                        "without native support.",
-                    ],
-                    "condition": not gui_support.CheckProperties(self.constants).host_has_cpu_gen(cpu_data.CPUGen.ivy_bridge) # Sandy Bridge and older do not natively support XHCI booting
                 },
                 "NVMe Booting": {
                     "type": "checkbox",
@@ -287,7 +262,6 @@ class SettingsFrame(wx.Frame):
                         "Note: Requires Firmware support",
                         "for OpenCore to load from NVMe.",
                     ],
-                    "condition": not gui_support.CheckProperties(self.constants).host_has_cpu_gen(cpu_data.CPUGen.ivy_bridge) # Sandy Bridge and older do not natively support NVMe booting
                 },
                 "wrap_around 2": {
                     "type": "wrap_around",
@@ -375,25 +349,6 @@ class SettingsFrame(wx.Frame):
                         "360 and 3602 chipsets.",
                     ],
                 },
-                "Disable Thunderbolt": {
-                    "type": "checkbox",
-                    "value": self.constants.disable_tb,
-                    "variable": "disable_tb",
-                    "description": [
-                        "For MacBookPro11,x with faulty",
-                        "PCHs that may crash sporadically.",
-                    ],
-                    "condition": (self.constants.custom_model and self.constants.custom_model in ["MacBookPro11,1", "MacBookPro11,2", "MacBookPro11,3"]) or self.constants.computer.real_model in ["MacBookPro11,1", "MacBookPro11,2", "MacBookPro11,3"]
-                },
-                "Windows GMUX": {
-                    "type": "checkbox",
-                    "value": self.constants.dGPU_switch,
-                    "variable": "dGPU_switch",
-                    "description": [
-                        "Allow iGPU to be exposed in Windows",
-                        "for dGPU-based MacBooks.",
-                    ],
-                },
                 "Disable CPUFriend": {
                     "type": "checkbox",
                     "value": self.constants.disallow_cpufriend,
@@ -403,30 +358,8 @@ class SettingsFrame(wx.Frame):
                         "for unsupported models.",
                     ],
                 },
-                "Disable mediaanalysisd service": {
-                    "type": "checkbox",
-                    "value": self.constants.disable_mediaanalysisd,
-                    "variable": "disable_mediaanalysisd",
-                    "description": [
-                        "For systems that are the primary iCloud",
-                        "Photo Library host with a 3802-based GPU,",
-                        "this may aid in prolonged idle stability.",
-                    ],
-                    "condition": gui_support.CheckProperties(self.constants).host_has_3802_gpu()
-                },
                 "wrap_around 1": {
                     "type": "wrap_around",
-                },
-                "Allow AppleALC Audio": {
-                    "type": "checkbox",
-                    "value": self.constants.set_alc_usage,
-                    "variable": "set_alc_usage",
-                    "description": [
-                        "Allow AppleALC to manage audio",
-                        "if applicable.",
-                        "Only disable if your host lacks",
-                        "a GOP ROM.",
-                    ],
                 },
                 "NVRAM WriteFlash": {
                     "type": "checkbox",
@@ -448,16 +381,6 @@ class SettingsFrame(wx.Frame):
                         "management in macOS.",
                     ],
                 },
-                "3rd Party SATA PM": {
-                    "type": "checkbox",
-                    "value": self.constants.allow_3rd_party_drives,
-                    "variable": "allow_3rd_party_drives",
-                    "description": [
-                        "Enable non-stock SATA power",
-                        "management in macOS.",
-                    ],
-                    "condition": not bool(self.constants.computer.third_party_sata_ssd is False and not self.constants.custom_model)
-                },
                 "APFS Trim": {
                     "type": "checkbox",
                     "value": self.constants.apfs_trim_timeout,
@@ -471,33 +394,6 @@ class SettingsFrame(wx.Frame):
             "Advanced": {
                 "Miscellaneous": {
                     "type": "title",
-                },
-                "Disable Firmware Throttling": {
-                    "type": "checkbox",
-                    "value": self.constants.disable_fw_throttle,
-                    "variable": "disable_fw_throttle",
-                    "description": [
-                        "Disables firmware-based throttling",
-                        "caused by missing hardware.",
-                        "Ex. Missing Display, Battery, etc.",
-                    ],
-                },
-                "Software DeMUX": {
-                    "type": "checkbox",
-                    "value": self.constants.software_demux,
-                    "variable": "software_demux",
-                    "description": [
-                        "Enable software based DeMUX",
-                        "for MacBookPro8,2 and MacBookPro8,3.",
-                        "Prevents faulty dGPU from turning on.",
-                        "Note: Requires associated NVRAM arg:",
-                        "'gpu-power-prefs'.",
-                    ],
-                    "warning": "This settings requires 'gpu-power-prefs' NVRAM argument to be set to '1'.\n\nIf missing and this option is toggled, the system will not boot\n\nFull command:\nnvram FA4CE28D-B62F-4C99-9CC3-6815686E30F9:gpu-power-prefs=%01%00%00%00",
-                    "condition": not bool((not self.constants.custom_model and self.constants.computer.real_model not in ["MacBookPro8,2", "MacBookPro8,3"]) or (self.constants.custom_model and self.constants.custom_model not in ["MacBookPro8,2", "MacBookPro8,3"]))
-                },
-                "wrap_around 1": {
-                    "type": "wrap_around",
                 },
                 "FeatureUnlock": {
                     "type": "choice",
@@ -529,55 +425,6 @@ class SettingsFrame(wx.Frame):
                         "Note: This may break booting from",
                         "external drives.",
                     ],
-                },
-                "Graphics": {
-                    "type": "title",
-                },
-                "AMD GOP Injection": {
-                    "type": "checkbox",
-                    "value": self.constants.amd_gop_injection,
-                    "variable": "amd_gop_injection",
-                    "description": [
-                        "Inject AMD GOP for boot screen",
-                        "support on PC GPUs.",
-                    ],
-                    "condition": not bool((not self.constants.custom_model and self.constants.computer.real_model not in socketed_gpu_models) or (self.constants.custom_model and self.constants.custom_model not in socketed_gpu_models))
-                },
-                "Nvidia GOP Injection": {
-                    "type": "checkbox",
-                    "value": self.constants.nvidia_kepler_gop_injection,
-                    "variable": "nvidia_kepler_gop_injection",
-                    "description": [
-                        "Inject Nvidia Kepler GOP for boot",
-                        "screen support on PC GPUs.",
-                    ],
-                    "condition": not bool((not self.constants.custom_model and self.constants.computer.real_model not in socketed_gpu_models) or (self.constants.custom_model and self.constants.custom_model not in socketed_gpu_models))
-                },
-                "wrap_around 2": {
-                    "type": "wrap_around",
-                },
-                "Graphics Override": {
-                    "type": "choice",
-                    "choices": [
-                        "None",
-                        "Nvidia Kepler",
-                        "AMD GCN",
-                        "AMD Polaris",
-                        "AMD Lexa",
-                        "AMD Navi",
-                    ],
-                    "value": "None",
-                    "variable": "",
-                    "description": [
-                        "Override detected/assumed GPU on",
-                        "socketed MXM-based iMacs.",
-                    ],
-                    "condition": bool((not self.constants.custom_model and self.constants.computer.real_model in socketed_imac_models) or (self.constants.custom_model and self.constants.custom_model in socketed_imac_models))
-                },
-                "Populate Graphics Override": {
-                    "type": "populate",
-                    "function": self._populate_graphics_override,
-                    "args": wx.Frame,
                 },
 
             },
@@ -681,26 +528,6 @@ class SettingsFrame(wx.Frame):
                     "type": "populate",
                     "function": self._populate_serial_spoofing_settings,
                     "args": wx.Frame,
-                },
-            },
-            "Root Patching": {
-                "Root Volume Patching": {
-                    "type": "title",
-                },
-                "TeraScale 2 Acceleration": {
-                    "type": "checkbox",
-                    "value": global_settings.GlobalEnviromentSettings().read_property("MacBookPro_TeraScale_2_Accel") or self.constants.allow_ts2_accel,
-                    "variable": "MacBookPro_TeraScale_2_Accel",
-                    "constants_variable": "allow_ts2_accel",
-                    "description": [
-                        "Enable AMD TeraScale 2 GPU",
-                        "Acceleration on MacBookPro8,2 and",
-                        "MacBookPro8,3.",
-                        "By default this is disabled due to",
-                        "common GPU failures on these models.",
-                    ],
-                    "override_function": self._update_global_settings,
-                    "condition": not bool(self.constants.computer.real_model not in ["MacBookPro8,2", "MacBookPro8,3"])
                 },
             },
             "App": {
@@ -1145,65 +972,6 @@ Hardware Information:
         self.constants.fu_arguments = None
         global_settings.GlobalEnviromentSettings().write_property("GUI:fu_status", False)
         global_settings.GlobalEnviromentSettings().write_property("GUI:fu_arguments", "PYTHON_NONE_VALUE")
-
-
-    def _populate_graphics_override(self, panel: wx.Panel) -> None:
-        gpu_combo_box: wx.Choice = None
-        index = 0
-        for child in panel.GetChildren():
-            if isinstance(child, wx.Choice):
-                if index == 0:
-                    index = index + 1
-                    continue
-                gpu_combo_box = child
-                break
-
-        gpu_combo_box.Bind(wx.EVT_CHOICE, self.gpu_selection_click)
-        gpu_combo_box.SetStringSelection(f"{self.constants.imac_vendor} {self.constants.imac_model}")
-
-        socketed_gpu_models = ["iMac9,1", "iMac10,1", "iMac11,1", "iMac11,2", "iMac11,3", "iMac12,1", "iMac12,2"]
-        if ((not self.constants.custom_model and self.constants.computer.real_model not in socketed_gpu_models) or (self.constants.custom_model and self.constants.custom_model not in socketed_gpu_models)):
-            gpu_combo_box.Disable()
-            return
-
-
-    def gpu_selection_click(self, event: wx.Event) -> None:
-        gpu_choice = event.GetEventObject().GetStringSelection()
-
-        logging.info(f"Updating GPU Selection: {gpu_choice}")
-        if "AMD" in gpu_choice:
-            self.constants.imac_vendor = "AMD"
-            self.constants.metal_build = True
-            if "Polaris" in gpu_choice:
-                self.constants.imac_model = "Polaris"
-            elif "GCN" in gpu_choice:
-                self.constants.imac_model = "GCN"
-            elif "Lexa" in gpu_choice:
-                self.constants.imac_model = "Lexa"
-            elif "Navi" in gpu_choice:
-                self.constants.imac_model = "Navi"
-            else:
-                raise Exception("Unknown GPU Model")
-            global_settings.GlobalEnviromentSettings().write_property("GUI:imac_vendor", "AMD")
-            global_settings.GlobalEnviromentSettings().write_property("GUI:metal_build", True)
-            global_settings.GlobalEnviromentSettings().write_property("GUI:imac_model", self.constants.imac_model)
-        elif "Nvidia" in gpu_choice:
-            self.constants.imac_vendor = "Nvidia"
-            self.constants.metal_build = True
-            if "Kepler" in gpu_choice:
-                self.constants.imac_model = "Kepler"
-            elif "GT" in gpu_choice:
-                self.constants.imac_model = "GT"
-            else:
-                raise Exception("Unknown GPU Model")
-            global_settings.GlobalEnviromentSettings().write_property("GUI:imac_vendor", "Nvidia")
-            global_settings.GlobalEnviromentSettings().write_property("GUI:metal_build", True)
-            global_settings.GlobalEnviromentSettings().write_property("GUI:imac_model", self.constants.imac_model)
-        else:
-            self.constants.imac_vendor = "None"
-            self.constants.metal_build = False
-            global_settings.GlobalEnviromentSettings().write_property("GUI:imac_vendor", "None")
-            global_settings.GlobalEnviromentSettings().write_property("GUI:metal_build", False)
 
 
     def on_return(self, event):

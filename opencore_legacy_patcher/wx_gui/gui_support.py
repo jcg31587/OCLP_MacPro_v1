@@ -18,8 +18,6 @@ from . import gui_about
 
 from .. import constants
 
-from ..detections import device_probe
-
 from ..datasets import (
     model_array,
     os_data,
@@ -211,31 +209,6 @@ class CheckProperties:
             oclp_plist["PatcherSupportPkg"] = oclp_plist["PatcherSupportPkg"][1:]
 
         return packaging.version.parse(oclp_plist["PatcherSupportPkg"])
-
-    def host_has_3802_gpu(self) -> bool:
-        """
-        Check if either host, or override model, has a 3802 GPU
-        """
-
-        gpu_archs = []
-        if self.constants.custom_model:
-            model = self.constants.custom_model
-        else:
-            model = self.constants.computer.real_model
-            gpu_archs = [gpu.arch for gpu in self.constants.computer.gpus]
-
-        if not gpu_archs:
-            gpu_archs = smbios_data.smbios_dictionary.get(model, {}).get("Stock GPUs", [])
-
-        for arch in gpu_archs:
-            if arch in [
-                device_probe.Intel.Archs.Ivy_Bridge,
-                device_probe.Intel.Archs.Haswell,
-                device_probe.NVIDIA.Archs.Kepler,
-            ]:
-                return True
-
-        return False
 
 class PayloadMount:
 

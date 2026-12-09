@@ -39,66 +39,8 @@ class BuildStorage:
         Kick off Storage Build Process
         """
 
-        self._ahci_handling()
-        self._pata_handling()
-        self._misc_handling()
         self._pcie_handling()
         self._trim_handling()
-
-
-    def _ahci_handling(self) -> None:
-        """
-        AHCI (SATA) Handler
-        """
-
-        # MacBookAir6,x ship with an AHCI over PCIe SSD model 'APPLE SSD TS0128F' and 'APPLE SSD TS0256F'
-        # This controller is not supported properly in macOS Ventura, instead populating itself as 'Media' with no partitions
-        # To work-around this, use Monterey's AppleAHCI driver to force support
-        if not self.constants.custom_model:
-            sata_devices = [i for i in self.computer.storage if isinstance(i, device_probe.SATAController)]
-            for controller in sata_devices:
-                # https://linux-hardware.org/?id=pci:1179-010b-1b4b-9183
-                if controller.vendor_id == 0x1179 and controller.device_id == 0x010b:
-                    logging.info("- Enabling AHCI SSD patch")
-                    support.BuildSupport(self.model, self.constants, self.config).enable_kext("MonteAHCIPort.kext", self.constants.monterey_ahci_version, self.constants.monterey_ahci_path)
-                    break
-        elif self.model in ["MacBookAir6,1", "MacBookAir6,2"]:
-            logging.info("- Enabling AHCI SSD patch")
-            support.BuildSupport(self.model, self.constants, self.config).enable_kext("MonteAHCIPort.kext", self.constants.monterey_ahci_version, self.constants.monterey_ahci_path)
-
-        # ThirdPartyDrives Check
-        if self.constants.allow_3rd_party_drives is True:
-            for drive in ["SATA 2.5", "SATA 3.5", "mSATA"]:
-                if not self.model in smbios_data.smbios_dictionary:
-                    break
-                if not "Stock Storage" in smbios_data.smbios_dictionary[self.model]:
-                    break
-                if drive in smbios_data.smbios_dictionary[self.model]["Stock Storage"]:
-                    if not self.constants.custom_model:
-                        if self.computer.third_party_sata_ssd is True:
-                            logging.info("- Adding SATA Hibernation Patch")
-                            self.config["Kernel"]["Quirks"]["ThirdPartyDrives"] = True
-                            break
-                    else:
-                        logging.info("- Adding SATA Hibernation Patch")
-                        self.config["Kernel"]["Quirks"]["ThirdPartyDrives"] = True
-                        break
-
-
-    def _pata_handling(self) -> None:
-        """
-        ATA (PATA) Handler
-        """
-
-        if not self.model in smbios_data.smbios_dictionary:
-            return
-        if not "Stock Storage" in smbios_data.smbios_dictionary[self.model]:
-            return
-        if not "PATA" in smbios_data.smbios_dictionary[self.model]["Stock Storage"]:
-            return
-
-        support.BuildSupport(self.model, self.constants, self.config).enable_kext("AppleIntelPIIXATA.kext", self.constants.piixata_version, self.constants.piixata_path)
-        support.BuildSupport(self.model, self.constants, self.config).enable_kext("AppleIntelPIIXATA-Monterey.kext", self.constants.piixata_monterey_version, self.constants.piixata_monterey_path)
 
 
     def _pcie_handling(self) -> None:
@@ -113,9 +55,6 @@ class BuildStorage:
                 logging.info(f"- Fixing PCIe Storage Controller ({i + 1}) reporting")
                 if controller.pci_path:
                     self.config["DeviceProperties"]["Add"][controller.pci_path] = {"built-in": 1}
-                else:
-                    logging.info(f"- Failed to find Device path for PCIe Storage Controller {i}, falling back to Innie")
-                    support.BuildSupport(self.model, self.constants, self.config).enable_kext("Innie.kext", self.constants.innie_version, self.constants.innie_path)
 
         if not self.constants.custom_model:
             nvme_devices = [i for i in self.computer.storage if isinstance(i, device_probe.NVMeController)]
@@ -150,42 +89,8 @@ class BuildStorage:
                 support.BuildSupport(self.model, self.constants, self.config).enable_kext("IOS3XeFamily.kext", self.constants.s3x_nvme_version, self.constants.s3x_nvme_path)
 
         # Restore S1X/S3X NVMe support removed in 14.0 Beta 2
-        # Apple's usage of the S1X and S3X is quite sporadic and inconsistent, so we'll try a catch all for units with NVMe drives
-        # Additionally expanded to cover all Mac models with the 12+16 pin SSD layout, for older machines with newer drives
         if self.constants.custom_model and self.model in smbios_data.smbios_dictionary:
-            if "CPU Generation" in smbios_data.smbios_dictionary[self.model]:
-                if (cpu_data.CPUGen.haswell <= smbios_data.smbios_dictionary[self.model]["CPU Generation"] <= cpu_data.CPUGen.kaby_lake) or self.model in [ "MacPro6,1" ]:
-                    support.BuildSupport(self.model, self.constants, self.config).enable_kext("IOS3XeFamily.kext", self.constants.s3x_nvme_version, self.constants.s3x_nvme_path)
-
-        # Apple RAID Card check
-        if not self.constants.custom_model:
-            if self.computer.storage:
-                for storage_controller in self.computer.storage:
-                    if storage_controller.vendor_id == 0x106b and storage_controller.device_id == 0x008A:
-                        # AppleRAIDCard.kext only supports pci106b,8a
-                        support.BuildSupport(self.model, self.constants, self.config).enable_kext("AppleRAIDCard.kext", self.constants.apple_raid_version, self.constants.apple_raid_path)
-                        break
-        elif self.model.startswith("Xserve"):
-            # For Xserves, assume RAID is present
-            # Namely due to Xserve2,1 being limited to 10.7, thus no hardware detection
-            support.BuildSupport(self.model, self.constants, self.config).enable_kext("AppleRAIDCard.kext", self.constants.apple_raid_version, self.constants.apple_raid_path)
-
-
-    def _misc_handling(self) -> None:
-        """
-        SDXC Handler
-        """
-
-        if not self.model in smbios_data.smbios_dictionary:
-            return
-        if not "CPU Generation" in smbios_data.smbios_dictionary[self.model]:
-            return
-
-        # With macOS Monterey, Apple's SDXC driver requires the system to support VT-D
-        # However pre-Ivy Bridge don't support this feature
-        if smbios_data.smbios_dictionary[self.model]["CPU Generation"] <= cpu_data.CPUGen.sandy_bridge.value:
-            if (self.constants.computer.sdxc_controller and not self.constants.custom_model) or (self.model.startswith("MacBookPro8") or self.model.startswith("Macmini5")):
-                support.BuildSupport(self.model, self.constants, self.config).enable_kext("BigSurSDXC.kext", self.constants.bigsursdxc_version, self.constants.bigsursdxc_path)
+            support.BuildSupport(self.model, self.constants, self.config).enable_kext("IOS3XeFamily.kext", self.constants.s3x_nvme_version, self.constants.s3x_nvme_path)
 
 
     def _trim_handling(self) -> None:

@@ -21,11 +21,6 @@ KEXT_DICTIONARY = {
         #     "Repository": "https://github.com/acidanthera/AppleALC",
         #     "Constants Variable": "self.applealc_version",
         # },
-        "BlueToolFixup": {
-            "Repository": "https://github.com/acidanthera/BrcmPatchRAM",
-            "Constants Variable": "self.bluetool_version",
-            "Override": "BrcmPatchRAM",
-        },
         "CPUFriend": {
             "Repository": "https://github.com/acidanthera/CPUFriend",
             "Constants Variable": "self.cpufriend_version",
@@ -77,69 +72,14 @@ KEXT_DICTIONARY = {
 class GenerateKexts:
 
     def __init__(self):
-        self.weg_version =  None
-        self.weg_old =      None
-        self.lilu_version = None
-
         self._set_cwd()
         self._iterate_over_kexts()
-        self._special_kext_handling()
 
 
     def _set_cwd(self):
         # Set working directory to script location
         script_path = Path(__file__).parent.absolute()
         os.chdir(script_path)
-
-    def _special_kext_handling(self):
-        # Generate custom WhateverGreen
-        if self.weg_version is None or self.lilu_version is None or self.weg_old is None:
-            raise Exception("Unable to find latest WEG version!")
-
-        if packaging.version.parse(self.weg_version) <= packaging.version.parse(self.weg_old):
-            print("   WEG is up to date!")
-            return
-
-        # WhateverGreen
-        print("Building modified WhateverGreen...")
-        # We have to compile WEG ourselves
-        weg_source_url = f"https://github.com/acidanthera/WhateverGreen/archive/refs/tags/{self.weg_version}.zip"
-        lilu_url = f"https://github.com/acidanthera/Lilu/releases/download/{self.lilu_version}/Lilu-{self.lilu_version}-DEBUG.zip"
-        with tempfile.TemporaryDirectory() as temp_dir:
-            # Download source
-            weg_source_zip = f"{temp_dir}/WhateverGreen-{self.weg_version}.zip"
-            subprocess.run(["/usr/bin/curl", "--location", weg_source_url, "--output", weg_source_zip], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-            # Unzip source
-            subprocess.run(["/usr/bin/unzip", weg_source_zip, "-d", temp_dir], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-            # Git clone MacKernelSDK into source
-            subprocess.run(["/usr/bin/git", "clone", "https://github.com/acidanthera/MacKernelSDK", f"{temp_dir}/WhateverGreen-{self.weg_version}/MacKernelSDK"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-            # Grab latest Lilu release, debug version
-            lilu_zip = f"{temp_dir}/Lilu-{self.lilu_version}-DEBUG.zip"
-            subprocess.run(["/usr/bin/curl", "--location", lilu_url, "--output", lilu_zip], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-            # Unzip Lilu into WEG source
-            subprocess.run(["/usr/bin/unzip", lilu_zip, "-d", f"{temp_dir}/WhateverGreen-{self.weg_version}"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-            # Apply patch
-            patch_path = Path("./Acidanthera/WhateverGreen-Navi-Backlight.patch").absolute()
-            subprocess.run(["/usr/bin/git", "apply", patch_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=f"{temp_dir}/WhateverGreen-{self.weg_version}")
-
-            # Build WEG
-            for variant in ["Release", "Debug"]:
-                subprocess.run(["/usr/bin/xcodebuild", "-configuration", variant], cwd=f"{temp_dir}/WhateverGreen-{self.weg_version}", check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-            # Zip Release
-            for variant in ["RELEASE", "DEBUG"]:
-                dst_path = Path(f"./Acidanthera/WhateverGreen-v{self.weg_version}-Navi-{variant}.zip").absolute()
-                subprocess.run(["/usr/bin/zip", "-r", dst_path, "WhateverGreen.kext"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=f"{temp_dir}/WhateverGreen-{self.weg_version}/build/{'Release' if variant == 'RELEASE' else 'Debug'}")
-                if Path(f"./Acidanthera/WhateverGreen-v{self.weg_old}-Navi-{variant}.zip").exists():
-                    subprocess.run(["/bin/rm", f"./Acidanthera/WhateverGreen-v{self.weg_old}-Navi-{variant}.zip"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        self._update_constants_file("self.whatevergreen_navi_version", f"{self.weg_old}-Navi", f"{self.weg_version}-Navi")
 
 
     def _iterate_over_kexts(self):
@@ -187,14 +127,7 @@ class GenerateKexts:
             if remote_version.startswith("v"):
                 remote_version = remote_version[1:]
 
-            if kext_name == "WhateverGreen":
-                self.weg_version = remote_version
-            elif kext_name == "Lilu":
-                self.lilu_version = remote_version
-
             local_version = self._get_local_version(kext_folder, kext_name, variant)
-            if kext_name == "WhateverGreen":
-                self.weg_old = local_version
 
             if packaging.version.parse(remote_version) <= packaging.version.parse(local_version):
                 print(f"  {kext_name} {variant} is up to date: v{local_version}")

@@ -26,7 +26,6 @@ class GenerateDiskImages:
         """
 
         whitelist_folders = [
-            "ACPI",
             "Config",
             "Drivers",
             "Icon",

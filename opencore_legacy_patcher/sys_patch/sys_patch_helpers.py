@@ -15,7 +15,6 @@ from .. import constants
 from ..datasets import os_data
 
 from ..support import (
-    generate_smbios,
     subprocess_wrapper
 )
 
@@ -27,52 +26,6 @@ class SysPatchHelpers:
 
     def __init__(self, global_constants: constants.Constants):
         self.constants: constants.Constants = global_constants
-
-
-    def snb_board_id_patch(self, source_files_path: str):
-        """
-        Patch AppleIntelSNBGraphicsFB.kext to support unsupported Board IDs
-
-        AppleIntelSNBGraphicsFB hard codes the supported Board IDs for Sandy Bridge iGPUs
-        Because of this, the kext errors out on unsupported systems
-        This function simply patches in a supported Board ID, using 'determine_best_board_id_for_sandy()'
-        to supplement the ideal Board ID
-
-        Parameters:
-            source_files_path (str): Path to the source files
-
-        """
-
-        source_files_path = str(source_files_path)
-
-        if self.constants.computer.reported_board_id in self.constants.sandy_board_id_stock:
-            return
-
-        logging.info(f"Found unsupported Board ID {self.constants.computer.reported_board_id}, performing AppleIntelSNBGraphicsFB bin patching")
-
-        board_to_patch = generate_smbios.determine_best_board_id_for_sandy(self.constants.computer.reported_board_id, self.constants.computer.gpus)
-        logging.info(f"Replacing {board_to_patch} with {self.constants.computer.reported_board_id}")
-
-        board_to_patch_hex = bytes.fromhex(board_to_patch.encode('utf-8').hex())
-        reported_board_hex = bytes.fromhex(self.constants.computer.reported_board_id.encode('utf-8').hex())
-
-        if len(board_to_patch_hex) > len(reported_board_hex):
-            # Pad the reported Board ID with zeros to match the length of the board to patch
-            reported_board_hex = reported_board_hex + bytes(len(board_to_patch_hex) - len(reported_board_hex))
-        elif len(board_to_patch_hex) < len(reported_board_hex):
-            logging.info(f"Error: Board ID {self.constants.computer.reported_board_id} is longer than {board_to_patch}")
-            raise Exception("Host's Board ID is longer than the kext's Board ID, cannot patch!!!")
-
-        path = source_files_path + "/10.13.6/System/Library/Extensions/AppleIntelSNBGraphicsFB.kext/Contents/MacOS/AppleIntelSNBGraphicsFB"
-        if not Path(path).exists():
-            logging.info(f"Error: Could not find {path}")
-            raise Exception("Failed to find AppleIntelSNBGraphicsFB.kext, cannot patch!!!")
-
-        with open(path, 'rb') as f:
-            data = f.read()
-            data = data.replace(board_to_patch_hex, reported_board_hex)
-            with open(path, 'wb') as f:
-                f.write(data)
 
 
     def generate_patchset_plist(self, patchset: dict, file_name: str, kdk_used: Path, metallib_used: Path):

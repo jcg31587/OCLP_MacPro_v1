@@ -464,7 +464,7 @@ class PatchSysVolume:
                         logging.info(f"- Running Process:\n{process}")
                         subprocess_wrapper.run_and_verify(process, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, shell=True)
 
-        if any(x in required_patches for x in ["AMD Legacy GCN", "AMD Legacy Polaris", "AMD Legacy Vega"]):
+        if "AMD Legacy GCN" in required_patches:
             sys_patch_helpers.SysPatchHelpers(self.constants).disable_window_server_caching()
 
         self._write_patchset(required_patches)
@@ -560,12 +560,8 @@ class PatchSysVolume:
             skip_root_kmutil_requirement=self.skip_root_kmutil_requirement
         ).clean_auxiliary_kc()
 
-        # Make sure SNB kexts are compatible with the host
-        if "Intel Sandy Bridge" in required_patches:
-            sys_patch_helpers.SysPatchHelpers(self.constants).snb_board_id_patch(source_files_path)
-
         # Ensure KDK is properly installed
-        self._merge_kdk_with_root(save_hid_cs=True if "Legacy USB 1.1" in required_patches else False)
+        self._merge_kdk_with_root(save_hid_cs=False)
 
         logging.info("- Finished Preflight, starting patching")
 

@@ -15,37 +15,13 @@ from functools import cache
 from .hardware.base import BaseHardware, HardwareVariantGraphicsSubclass
 
 from .hardware.graphics import (
-    intel_gma_x3100,
-    intel_iron_lake,
-    intel_sandy_bridge,
-    intel_ivy_bridge,
-    intel_haswell,
-    intel_broadwell,
-    intel_skylake,
-
-    nvidia_tesla,
-    nvidia_kepler,
-    nvidia_webdriver,
-
-    amd_terascale_1,
-    amd_terascale_2,
     amd_legacy_gcn,
-    amd_polaris,
-    amd_vega,
-    amd_navi,
 )
 from .hardware.networking import (
-    legacy_wireless,
     modern_wireless,
 )
 from .hardware.misc import (
-    display_backlight,
-    gmux,
-    legacy_audio,
     modern_audio,
-    pcie_webcam,
-    t1_security,
-    usb11,
 )
 
 from ... import constants
@@ -60,7 +36,6 @@ from ...support import (
 )
 from ...detections import (
     amfi_detect,
-    device_probe
 )
 
 
@@ -84,10 +59,6 @@ class HardwarePatchsetValidation(StrEnum):
     SIP_ENABLED                   = "Validation: System Integrity Protection is enabled"
     SECURE_BOOT_MODEL_ENABLED     = "Validation: SecureBootModel is enabled"
     AMFI_ENABLED                  = "Validation: AMFI is enabled"
-    WHATEVERGREEN_MISSING         = "Validation: WhateverGreen.kext missing"
-    FORCE_OPENGL_MISSING          = "Validation: Force OpenGL property missing"
-    FORCE_COMPAT_MISSING          = "Validation: Force compat property missing"
-    NVDA_DRV_MISSING              = "Validation: nvda_drv(_vrl) variable missing"
     PATCHING_NOT_POSSIBLE         = "Validation: Patching not possible"
     UNPATCHING_NOT_POSSIBLE       = "Validation: Unpatching not possible"
     REPATCHING_NOT_SUPPORTED      = "Validation: Revert first to update or reinstall OCLP patches"
@@ -109,36 +80,9 @@ class HardwarePatchsetDetection:
         self._validation = validation
 
         self._hardware_variants = [
-            intel_gma_x3100.IntelGMAX3100,
-            intel_iron_lake.IntelIronLake,
-            intel_sandy_bridge.IntelSandyBridge,
-            intel_ivy_bridge.IntelIvyBridge,
-            intel_haswell.IntelHaswell,
-            intel_broadwell.IntelBroadwell,
-            intel_skylake.IntelSkylake,
-
-            nvidia_tesla.NvidiaTesla,
-            nvidia_kepler.NvidiaKepler,
-            nvidia_webdriver.NvidiaWebDriver,
-
-            amd_terascale_1.AMDTeraScale1,
-            amd_terascale_2.AMDTeraScale2,
             amd_legacy_gcn.AMDLegacyGCN,
-            amd_polaris.AMDPolaris,
-            amd_vega.AMDVega,
-            amd_navi.AMDNavi,
-
-            legacy_wireless.LegacyWireless,
             modern_wireless.ModernWireless,
-
-            legacy_audio.LegacyAudio,
             modern_audio.ModernAudio,
-
-            display_backlight.DisplayBacklight,
-            gmux.GraphicsMultiplexer,
-            pcie_webcam.PCIeFaceTimeCamera,
-            t1_security.T1SecurityChip,
-            usb11.USB11Controller,
         ]
 
         self.device_properties = None
@@ -230,58 +174,6 @@ class HardwarePatchsetDetection:
         return not amfi_detect.AmfiConfigurationDetection().check_config(self._override_amfi_level(level))
 
 
-    def _validation_check_whatevergreen_missing(self) -> bool:
-        """
-        Determine if WhateverGreen.kext is missing
-        """
-        return utilities.check_kext_loaded("as.vit9696.WhateverGreen") is False
-
-
-    @cache
-    def _validation_check_force_opengl_missing(self) -> bool:
-        """
-        Determine if Force OpenGL property is missing
-        """
-        nv_on = utilities.get_nvram("boot-args", decode=True)
-        if nv_on:
-            if "ngfxgl=" in nv_on:
-                return False
-        for gpu in self._constants.computer.gpus:
-            if isinstance(gpu, device_probe.NVIDIA):
-                if gpu.disable_metal is True:
-                    return False
-        return True
-
-
-    def _validation_check_force_compat_missing(self) -> bool:
-        """
-        Determine if Force compat property is missing
-        """
-        nv_on = utilities.get_nvram("boot-args", decode=True)
-        if nv_on:
-            if "ngfxcompat=" in nv_on:
-                return False
-        for gpu in self._constants.computer.gpus:
-            if isinstance(gpu, device_probe.NVIDIA):
-                if gpu.force_compatible is True:
-                    return False
-        return True
-
-
-    def _validation_check_nvda_drv_missing(self) -> bool:
-        """
-        Determine if nvda_drv(_vrl) variable is missing
-        """
-        nv_on = utilities.get_nvram("boot-args", decode=True)
-        if nv_on:
-            if "nvda_drv_vrl=" in nv_on:
-                return False
-        nv_on = utilities.get_nvram("nvda_drv")
-        if nv_on:
-            return False
-        return True
-
-
     @cache
     def _override_amfi_level(self, level: amfi_detect.AmfiConfigDetectLevel) -> amfi_detect.AmfiConfigDetectLevel:
         """
@@ -313,7 +205,7 @@ class HardwarePatchsetDetection:
             oclp_plist = plistlib.load(open(oclp_patch_path, "rb"))
         except Exception as e:
             return False
-        if "Legacy Wireless" in oclp_plist or "Modern Wireless" in oclp_plist:
+        if "Modern Wireless" in oclp_plist:
             return True
         return False
 
@@ -451,7 +343,6 @@ class HardwarePatchsetDetection:
         requires_kernel_debug_kit     = False
         missing_kernel_debug_kit      = False
         requires_network_connection   = False
-        has_nvidia_web_drivers        = False
         highest_amfi_level            = amfi_detect.AmfiConfigDetectLevel.NO_CHECK
         required_sip_configs          = []
 
@@ -479,9 +370,6 @@ class HardwarePatchsetDetection:
         for item in present_hardware:
             item: BaseHardware
             device_properties[item.name()] = True
-
-            if item.name() == "Graphics: Nvidia Web Drivers":
-                has_nvidia_web_drivers = True
 
             for config in item.required_system_integrity_protection_configurations():
                 if config not in required_sip_configs:
@@ -515,10 +403,6 @@ class HardwarePatchsetDetection:
             HardwarePatchsetValidation.SECURE_BOOT_MODEL_ENABLED:   self._validation_check_secure_boot_model_enabled(),
             HardwarePatchsetValidation.AMFI_ENABLED:                self._validation_check_amfi_enabled(highest_amfi_level),
             HardwarePatchsetValidation.REPATCHING_NOT_SUPPORTED:    self._validation_check_repatching_not_possible(present_hardware),
-            HardwarePatchsetValidation.WHATEVERGREEN_MISSING:       self._validation_check_whatevergreen_missing() if has_nvidia_web_drivers is True else False,
-            HardwarePatchsetValidation.FORCE_OPENGL_MISSING:        self._validation_check_force_opengl_missing()  if has_nvidia_web_drivers is True else False,
-            HardwarePatchsetValidation.FORCE_COMPAT_MISSING:        self._validation_check_force_compat_missing()  if has_nvidia_web_drivers is True else False,
-            HardwarePatchsetValidation.NVDA_DRV_MISSING:            self._validation_check_nvda_drv_missing()      if has_nvidia_web_drivers is True else False,
         }
 
         _cant_patch   = False

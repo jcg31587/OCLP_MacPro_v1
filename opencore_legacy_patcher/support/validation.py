@@ -43,33 +43,8 @@ class PatcherValidation:
         self.constants.validate = True
 
         self.valid_dumps = [
-            example_data.MacBookPro.MacBookPro92_Stock,
-            example_data.MacBookPro.MacBookPro111_Stock,
-            example_data.MacBookPro.MacBookPro133_Stock,
-
-            example_data.Macmini.Macmini52_Stock,
-            example_data.Macmini.Macmini61_Stock,
-            example_data.Macmini.Macmini71_Stock,
-
-            example_data.iMac.iMac81_Stock,
-            example_data.iMac.iMac112_Stock,
-            example_data.iMac.iMac122_Upgraded,
-            example_data.iMac.iMac122_Upgraded_Nvidia,
-            example_data.iMac.iMac151_Stock,
-
-            example_data.MacPro.MacPro31_Stock,
-            example_data.MacPro.MacPro31_Upgrade,
-            example_data.MacPro.MacPro31_Modern_AMD,
-            example_data.MacPro.MacPro31_Modern_Kepler,
-            example_data.MacPro.MacPro41_Upgrade,
-            example_data.MacPro.MacPro41_Modern_AMD,
-            example_data.MacPro.MacPro41_51__Flashed_Modern_AMD,
-            example_data.MacPro.MacPro41_51_Flashed_NVIDIA_WEB_DRIVERS,
-        ]
-
-        self.valid_dumps_native = [
-            example_data.iMac.iMac201_Stock,
-            example_data.MacBookPro.MacBookPro141_SSD_Upgrade,
+            example_data.MacPro.MacPro61_D500_Stock,
+            example_data.MacPro.MacPro61_D500_3rdParty_NVMe,
         ]
 
         self._validate_configs()
@@ -233,13 +208,9 @@ class PatcherValidation:
 
         atexit.register(self._unmount_dmg)
 
-        for supported_os in [os_data.os_data.big_sur, os_data.os_data.monterey, os_data.os_data.ventura, os_data.os_data.sonoma, os_data.os_data.sequoia]:
+        for supported_os in [os_data.os_data.ventura, os_data.os_data.sonoma, os_data.os_data.sequoia, os_data.os_data.tahoe]:
             for i in range(0, 10):
                 self._validate_root_patch_files(supported_os, i)
-
-        logging.info("Validating SNB Board ID patcher")
-        self.constants.computer.reported_board_id = "Mac-7BA5B2DFE22DDD8C"
-        sys_patch_helpers.SysPatchHelpers(self.constants).snb_board_id_patch(self.constants.payload_local_binaries_root_path)
 
         if self.verify_unused_files is True:
             self._find_unused_files()
@@ -320,22 +291,24 @@ class PatcherValidation:
         self._build_prebuilt()
         self._build_dumps()
 
-        # Second run, flip all settings
+        # Second run, flip all settings (Minimal spoof)
         self.constants.verbose_debug = True
         self.constants.opencore_debug = True
         self.constants.kext_debug = True
         self.constants.kext_variant = "DEBUG"
-        self.constants.kext_debug = True
         self.constants.showpicker = False
         self.constants.sip_status = False
         self.constants.secure_status = True
-        self.constants.firewire_boot = True
         self.constants.nvme_boot = True
         self.constants.enable_wake_on_wlan = True
-        self.constants.disable_tb = True
-        self.constants.force_surplus = True
-        self.constants.software_demux = True
+        self.constants.fu_status = True
         self.constants.serial_settings = "Minimal"
+
+        self._build_prebuilt()
+        self._build_dumps()
+
+        # Third run, Moderate SMBIOS spoofing (MacPro7,1)
+        self.constants.serial_settings = "Moderate"
 
         self._build_prebuilt()
         self._build_dumps()
