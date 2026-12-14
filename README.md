@@ -2,56 +2,44 @@
              <h1>OpenCore Legacy Patcher (MacPro6,1 D500 Edition)</h1>
 </div>
 
-A Python-based project revolving around [Acidanthera's OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) and [Lilu](https://github.com/acidanthera/Lilu) for both running and unlocking features in macOS on supported and unsupported Macs.
-
-Our project's main goal is to breathe new life into Macs no longer supported by Apple, allowing for the installation and usage of macOS Big Sur and newer on machines as old as 2007.
+A Python-based OpenCore EFI builder and macOS root-volume patcher built around [Acidanthera's OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) and [Lilu](https://github.com/acidanthera/Lilu), thinned from upstream `dortania/OpenCore-Legacy-Patcher` (`4eb141c`) exclusively for the **Late 2013 Mac Pro (`MacPro6,1`) with Dual AMD FirePro D500 GPUs (`0x1002:0x679E`, GCN 1.0)** running **macOS Ventura (Darwin 22) through macOS Tahoe 26 (Darwin 25)**.
 
 ----------
 
-![GitHub all releases](https://img.shields.io/github/downloads/dortania/OpenCore-Legacy-Patcher/total?color=white&style=plastic) ![GitHub top language](https://img.shields.io/github/languages/top/dortania/OpenCore-Legacy-Patcher?color=4B8BBE&style=plastic) ![Discord](https://img.shields.io/discord/417165963327176704?color=7289da&label=discord&style=plastic)
+**Active Component Versions:** Patcher `3.0.0` · OpenCorePkg `1.0.6` · PatcherSupportPkg `2.0.9`
 
 ----------
 
-Noteworthy features of OpenCore Legacy Patcher:
+Noteworthy features in this `MacPro6,1` edition:
 
-* Support for macOS Big Sur, Monterey, Ventura, Sonoma, and Sequoia
-* Native Over the Air (OTA) System Updates
-* Supports Penryn and newer Macs
-* Full support for WPA Wi-Fi and Personal Hotspot on BCM943224 and newer wireless chipsets
-* System Integrity Protection, FileVault 2, .im4m Secure Boot and Vaulting
-* Recovery OS, Safe Mode and Single-user Mode booting on non-native OSes
-* Unlocks features such as Sidecar and AirPlay to Mac even on native Macs
-* Enables enhanced SATA and NVMe power management on non-Apple storage devices
-* Zero firmware patching required (ie. APFS ROM patching)
-* Graphics acceleration for both Metal and non-Metal GPUs
+* Dedicated support for **macOS Ventura (13), Sonoma (14), Sequoia (15), and Tahoe (26)** on `MacPro6,1`
+* Thinned `payloads/` (~56 MB) targeting `MacPro6,1` hardware (`AMDLegacyGCN`, `AMDOpenCL`, `MontereyOpenCL`, `TahoeGraphics`, `ModernWireless` BCM4360, `ModernAudio` `AppleHDA` on Tahoe)
+* Fixed macOS 26 (Tahoe / Darwin 25) version mapping (`os_conversion`), 32 GB+ USB installer sizing/progress clamping, and `macos-26-intel` GitHub Actions validation
+* Native Over the Air (OTA) System Updates, FileVault 2, Recovery OS, Safe Mode, and Vaulting support
+* Retained optional capabilities for `MacPro6,1`:
+  * **3rd-Party NVMe & Stock Apple SSD**: `NVMeFix.kext`, `NvmExpressDxe.efi`, and `IOS3XeFamily.kext`
+  * **Sonoma+ USB/Thunderbolt Ethernet**: `ECM-Override.kext` and `CatalinaIntelI210Ethernet.kext`
+  * **`Moderate` `MacPro7,1` SMBIOS Spoofing & Power Management**: `SMC-Spoof.kext`, `CPUFriend.kext` + `CPUFriendDataProvider.kext` (`MacPro6,1`), `AGPM-Override.kext` (`GFX1`/`GFX2`), `WhateverGreen.kext`, and `FeatureUnlock.kext`
+  * **DEBUG Builds**: `OpenCore-DEBUG.zip`, `*-DEBUG.zip` kexts, and `DebugEnhancer.kext`
 
 ----------
 
-Note: Only clean-installs and upgrades are supported. macOS Big Sur installs already patched with other patchers, such as [Patched Sur](https://github.com/BenSova/Patched-Sur) or [bigmac](https://github.com/StarPlayrX/bigmac), cannot be used due to broken file integrity with APFS snapshots and SIP.
+Note: Only clean-installs and supported macOS upgrades should be used with APFS snapshot root patching. Because Tahoe (macOS 26) installers exceed older USB thresholds, a **32 GB+ USB drive** is required when creating a macOS 26 USB installer.
 
-* You can, however, reinstall macOS with this patcher and retain your original data
+## Documentation
 
-Note 2: Currently, OpenCore Legacy Patcher officially supports patching to run macOS Big Sur through Tahoe installs. For older OSes, OpenCore may function; however, support is currently not provided from Dortania.
-
-* For macOS Mojave and Catalina support, we recommend the use of [dosdude1's patchers](http://dosdude1.com)
-
-## Getting Started
-
-To start using the project, please see our in-depth guide:
-
-* [OpenCore Legacy Patcher Guide](https://dortania.github.io/OpenCore-Legacy-Patcher/)
+* [**MacPro6,1 D500 Deployment, Chrome & Local AI Guide**](./MACPRO61_GUIDE.md) — Hardware-verified setup for `MacPro6,1`, `Moderate` `MacPro7,1` SMBIOS + Chrome 159 GPU flags, and ToshLLM (`-noavx2`) local LLM inference over OCLP Metal
+* [**Build and run from source**](./SOURCE.md) — Running OCLP from source on macOS
+* [**Architecture**](./ARCHITECTURE.md) — Subsystem internals, module inventory, and `MacPro6,1` technical details
+* [**Agent Orientation**](./AGENTS.md) — Working guide, verification workflows, and repository invariants
 
 ## Support
 
-This project is offered on an AS-IS basis, we do not guarantee support for any issues that may arise. However, there is a community server with other passionate users and developers that can aid you:
+This fork is offered on an AS-IS basis with no guarantee of support. For general OpenCore Legacy Patcher troubleshooting and upstream documentation:
 
+* [OpenCore Legacy Patcher Guide](https://dortania.github.io/OpenCore-Legacy-Patcher/)
 * [OpenCore Patcher Paradise Discord Server](https://discord.gg/rqdPgH8xSN)
-  * Keep in mind that the Discord server is maintained by the community, so we ask everyone to be respectful.
-  * Please review our docs on [how to debug with OpenCore](https://dortania.github.io/OpenCore-Legacy-Patcher/DEBUG.html) to gather important information to help others with troubleshooting.
-
-## Running from source
-
-To run the project from source, see here: [Build and run from source](./SOURCE.md)
+  * Please review the upstream docs on [how to debug with OpenCore](https://dortania.github.io/OpenCore-Legacy-Patcher/DEBUG.html) to gather logs when troubleshooting.
 
 ## Credits
 

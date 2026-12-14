@@ -37,6 +37,7 @@ For subsystem internals, module inventories, `MacPro6,1` specifics, and step-by-
 | `OpenCore-Patcher-GUI.command` | Main Python entry point (launches GUI when no core CLI action flag is passed; otherwise runs CLI). |
 | `Build-Project.command` | Build/sign/notarize orchestrator generating `OpenCore-Patcher.app`, `OpenCore-Patcher.pkg`, `OpenCore-Patcher-Uninstaller.pkg`, and `AutoPkg-Assets.pkg`. |
 | `OpenCore-Patcher-GUI.spec` | PyInstaller `universal2` bundle definition (`payloads.dmg`, `Universal-Binaries.dmg`, `credits.html`). |
+| `MACPRO61_GUIDE.md` | Hardware-verified `MacPro6,1` Dual D500 setup notes (OCLP deployment, Chrome 159 GPU flags, and ToshLLM `-noavx2` local AI profile & benchmarks). |
 | `opencore_legacy_patcher/` | Core Python package (~21.5k LOC across 103 `.py` files). |
 | `opencore_legacy_patcher/application_entry.py` | `OpenCoreLegacyPatcher`: startup probe orchestration, background payload DMG mount, GUI/CLI dispatch. |
 | `opencore_legacy_patcher/constants.py` | `Constants`: `MacPro6,1` versions, payload/build paths, runtime flags, and `sbm_values`. |
