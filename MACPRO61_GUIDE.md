@@ -45,6 +45,23 @@ Tested on **macOS Sequoia 15.8.3** + **Chrome 159** using **`Moderate` `MacPro7,
 4. **Video Playback**: Use **Enhanced h264ify** so H.264 hardware decode runs via `VTDecoderXPCService` (cleanly sharing load across the Dual D500s alongside WindowServer, achieving 0 dropped frames).
 5. **Do not pass `--use-angle=gl`**: Chrome 159+ rejects `--use-angle=gl` on macOS.
 
+### Automated Electron Hybrid GPU Fixer (`tools/electron-app-fixer/`)
+
+Modeled directly on `ElectronAppFixer.sh`, [`tools/electron-app-fixer/`](./tools/electron-app-fixer/README.md) wraps detected Electron apps in-place (preserving normal Dock icons, Spotlight searches, Finder drag-and-drop, and URL schemes) and keeps them patched automatically across app updates via a macOS `LaunchDaemon` (or no-`sudo` `LaunchAgent`):
+
+```bash
+python3 tools/electron-app-fixer/electron_app_fixer.py scan                     # Read-only preview
+sudo python3 tools/electron-app-fixer/electron_app_fixer.py install             # Install LaunchDaemon + patch apps
+python3 tools/electron-app-fixer/electron_app_fixer.py status                   # Check launchd state & apps
+python3 tools/electron-app-fixer/electron_app_fixer.py verify                   # Confirm active GPU flags
+sudo python3 tools/electron-app-fixer/electron_app_fixer.py restore             # Restore original .real binaries
+sudo python3 tools/electron-app-fixer/electron_app_fixer.py uninstall --restore-apps
+```
+
+- Recursively scans `/Applications` and `~/Applications` (detecting `Electron Framework.framework` and `Contents/MacOS/Electron`), while excluding peripheral daemons (`Jabra Direct`, `Logi Tune`, `logioptionsplus`, `Logi Options+`), `OpenCore-Patcher.app`, and Mac App Store apps (`_MASReceipt`) by default.
+- Watches both folders (`WatchPaths`), runs at login/boot (`RunAtLoad`), and runs a 15-minute zero-write sweep (`StartInterval`) so self-updates stay patched automatically; safely upgrades legacy `ElectronAppFixer.sh` wrappers, detects partial updates without overwriting newer binaries with stale `.real` copies, defers running apps until quit, and preserves non-root ownership when re-signing.
+- Note: VS Code's `~/.vscode/argv.json` only honors `disable-hardware-acceleration` (full CPU fallback) and ignores `ignore-gpu-blocklist` and `disable-gpu-rasterization`, so wrapping the app executable ensures the GPU process receives all 3 flags.
+
 ---
 
 ## 3. Local AI / LLM Inference on Dual D500s (ToshLLM over OCLP Metal)

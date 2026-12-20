@@ -29,6 +29,7 @@ Note: Only clean-installs and supported macOS upgrades should be used with APFS 
 ## Documentation
 
 * [**MacPro6,1 D500 Deployment, Chrome & Local AI Guide**](./MACPRO61_GUIDE.md) — Hardware-verified setup for `MacPro6,1`, `Moderate` `MacPro7,1` SMBIOS + Chrome 159 GPU flags, and ToshLLM (`-noavx2`) local LLM inference over OCLP Metal
+* [**Electron Hybrid GPU App Fixer**](./tools/electron-app-fixer/README.md) — Seamless automated in-place wrapper and `LaunchDaemon`/`LaunchAgent` watcher for Electron apps on FirePro D500s
 * [**Build and run from source**](./SOURCE.md) — Running OCLP from source on macOS
 * [**Architecture**](./ARCHITECTURE.md) — Subsystem internals, module inventory, and `MacPro6,1` technical details
 * [**Agent Orientation**](./AGENTS.md) — Working guide, verification workflows, and repository invariants
