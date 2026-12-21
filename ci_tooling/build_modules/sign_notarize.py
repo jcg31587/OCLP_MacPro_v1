@@ -28,8 +28,8 @@ class SignAndNotarize:
         """
         Sign and Notarize
         """
-        if not all([self._signing_identity, self._notarization_apple_id, self._notarization_password, self._notarization_team_id]):
-            print("Signing and Notarization details not provided, skipping")
+        if not self._signing_identity:
+            print("Signing identity not provided, skipping")
             return
 
         print(f"Signing {self._path.name}")
@@ -44,6 +44,10 @@ class SignAndNotarize:
                 file=self._path,
                 **({"entitlements": self._entitlements} if self._entitlements else {}),
             ).sign()
+
+        if not all([self._notarization_apple_id, self._notarization_password, self._notarization_team_id]):
+            print("Notarization details not provided, skipping notarization")
+            return
 
         print(f"Notarizing {self._path.name}")
         mac_signing_buddy.Notarize(
