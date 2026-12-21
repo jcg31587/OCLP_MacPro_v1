@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import plistlib
 import subprocess
@@ -406,6 +408,115 @@ class TestElectronAppFixer(unittest.TestCase):
         self.assertIn("fix", plist["ProgramArguments"])
         self.assertIn("--skip-running", plist["ProgramArguments"])
         self.assertIn("--settle-seconds", plist["ProgramArguments"])
+
+    def test_verify_checks_parent_browser_process_and_classifies_apps(self) -> None:
+        good_app = _make_fake_app(self.apps_dir, "GoodElectron.app", "com.example.good")
+        bad_app = _make_fake_app(self.apps_dir, "BadElectron.app", "com.example.bad")
+        logi_app = _make_fake_app(self.apps_dir, "Logi Tune.app", "com.logitech.logitune")
+        chrome_app = _make_fake_app(self.apps_dir, "Google Chrome.app", "com.google.Chrome", electron_framework=False)
+
+        processes = [
+            # Managed app with all 3 flags on main .real process; only --disable-gpu-rasterization forwarded to GPU child.
+            (
+                "100",
+                "1",
+                f"{good_app}/Contents/MacOS/GoodElectron.real "
+                "--ignore-gpu-blocklist --disable-accelerated-2d-canvas --disable-gpu-rasterization",
+            ),
+            (
+                "101",
+                "100",
+                f"{good_app}/Contents/Frameworks/GoodElectron Helper.app/Contents/MacOS/GoodElectron Helper "
+                "--type=gpu-process --disable-gpu-rasterization",
+            ),
+            # Managed app missing flags on both parent and GPU process.
+            ("200", "1", f"{bad_app}/Contents/MacOS/BadElectron"),
+            (
+                "201",
+                "200",
+                f"{bad_app}/Contents/Frameworks/BadElectron Helper.app/Contents/MacOS/BadElectron Helper "
+                "--type=gpu-process",
+            ),
+            # Excluded peripheral app.
+            ("300", "1", f"{logi_app}/Contents/MacOS/LogiTune --tray"),
+            (
+                "301",
+                "300",
+                f"{logi_app}/Contents/Frameworks/LogiTune Helper.app/Contents/MacOS/LogiTune Helper "
+                "--type=gpu-process --use-gl=disabled",
+            ),
+            # Unmanaged Chromium browser.
+            ("400", "1", f"{chrome_app}/Contents/MacOS/Google Chrome"),
+            (
+                "401",
+                "400",
+                f"{chrome_app}/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Helper.app/"
+                "Contents/MacOS/Helper --type=gpu-process --disable-gpu-rasterization",
+            ),
+        ]
+
+        managed = {good_app.resolve(), bad_app.resolve()}
+        excluded = {logi_app.resolve()}
+        results = eaf.verify_running_gpu_processes(
+            eaf.DEFAULT_FLAGS,
+            processes=processes,
+            managed_app_paths=managed,
+            excluded_app_paths=excluded,
+        )
+        by_pid = {r["pid"]: r for r in results}
+
+        self.assertTrue(by_pid["101"]["ok"])
+        self.assertEqual(by_pid["101"]["category"], "managed")
+        self.assertEqual(by_pid["101"]["parent_pid"], "100")
+        self.assertEqual(by_pid["101"]["gpu_flags"], ["--disable-gpu-rasterization"])
+        self.assertEqual(by_pid["101"]["parent_flags"], eaf.DEFAULT_FLAGS)
+
+        self.assertFalse(by_pid["201"]["ok"])
+        self.assertEqual(by_pid["201"]["category"], "managed")
+        self.assertEqual(by_pid["201"]["missing_flags"], eaf.DEFAULT_FLAGS)
+
+        self.assertEqual(by_pid["301"]["category"], "excluded")
+        self.assertEqual(by_pid["401"]["category"], "unmanaged")
+
+        # cmd_verify returns 0 when all managed apps are OK, even if excluded/unmanaged lack argv flags.
+        ok_procs = [p for p in processes if p[0] not in {"200", "201"}]
+        cfg = self._config()
+        with (
+            mock.patch.object(eaf, "load_config", return_value=cfg),
+            mock.patch.object(eaf, "get_running_processes", return_value=ok_procs),
+            contextlib.redirect_stdout(io.StringIO()) as out_ok,
+            contextlib.redirect_stderr(io.StringIO()) as err_ok,
+        ):
+            rc_ok = eaf.main(["verify"])
+        self.assertEqual(rc_ok, 0)
+        self.assertIn("[OK]", out_ok.getvalue())
+        self.assertIn("via main PID 100", out_ok.getvalue())
+        self.assertIn("[SKIPPED] PID 301", out_ok.getvalue())
+        self.assertIn("[SKIPPED] PID 401", out_ok.getvalue())
+        self.assertEqual(err_ok.getvalue(), "")
+
+        # cmd_verify --all fails when excluded/unmanaged processes are missing argv flags.
+        with (
+            mock.patch.object(eaf, "load_config", return_value=cfg),
+            mock.patch.object(eaf, "get_running_processes", return_value=ok_procs),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as err_all,
+        ):
+            rc_all = eaf.main(["verify", "--all"])
+        self.assertEqual(rc_all, 1)
+        self.assertIn("[MISSING] PID 301", err_all.getvalue())
+        self.assertIn("[MISSING] PID 401", err_all.getvalue())
+
+        # cmd_verify returns 1 when a managed app is missing flags.
+        with (
+            mock.patch.object(eaf, "load_config", return_value=cfg),
+            mock.patch.object(eaf, "get_running_processes", return_value=processes),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as err_bad,
+        ):
+            rc_bad = eaf.main(["verify"])
+        self.assertEqual(rc_bad, 1)
+        self.assertIn("[MISSING] PID 201", err_bad.getvalue())
 
 
 if __name__ == "__main__":

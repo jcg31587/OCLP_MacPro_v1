@@ -460,24 +460,29 @@ def inspect_bundle_state(app_path: Path, exec_name: str, expected_script: str) -
     }
 
 
-def get_running_commands() -> list[tuple[str, str]]:
-    """Return list of (pid_str, command) from /bin/ps."""
+def get_running_processes() -> list[tuple[str, str, str]]:
+    """Return list of (pid_str, ppid_str, command) from /bin/ps."""
     try:
-        proc = subprocess.run(["/bin/ps", "-axo", "pid=,command="], check=False, capture_output=True, text=True)
+        proc = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,command="], check=False, capture_output=True, text=True)
     except OSError:
         return []
     if proc.returncode != 0:
         return []
 
-    items: list[tuple[str, str]] = []
+    items: list[tuple[str, str, str]] = []
     for line in proc.stdout.splitlines():
         stripped = line.strip()
         if not stripped:
             continue
-        parts = stripped.split(None, 1)
-        if len(parts) == 2:
-            items.append((parts[0], parts[1]))
+        parts = stripped.split(None, 2)
+        if len(parts) == 3:
+            items.append((parts[0], parts[1], parts[2]))
     return items
+
+
+def get_running_commands() -> list[tuple[str, str]]:
+    """Return list of (pid_str, command) from /bin/ps."""
+    return [(pid_str, command) for pid_str, _, command in get_running_processes()]
 
 
 def is_app_running(app_path: Path, running_commands: list[tuple[str, str]]) -> bool:
@@ -798,6 +803,17 @@ def build_launchd_plist(
     }
 
 
+def _extract_app_bundle_path(command: str) -> Optional[Path]:
+    match = re.match(r"^(.+?\.app)/Contents/", command.strip())
+    if match:
+        return Path(match.group(1))
+    return None
+
+
+def _command_has_flag(command: str, flag: str) -> bool:
+    return re.search(rf"(?:^|\s){re.escape(flag)}(?:=|\s|$)", command) is not None
+
+
 def _extract_app_name_from_command(command: str) -> str:
     match = re.search(r"/([^/]+?)\.app/", command)
     if match:
@@ -806,20 +822,88 @@ def _extract_app_name_from_command(command: str) -> str:
     return Path(first_tok).name or command
 
 
-def verify_running_gpu_processes(required_flags: Optional[list[str]] = None) -> list[dict[str, Any]]:
-    """Inspect running Chromium/Electron `--type=gpu-process` processes via /bin/ps."""
+def _safe_resolve(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except OSError:
+        return path
+
+
+def verify_running_gpu_processes(
+    required_flags: Optional[list[str]] = None,
+    processes: Optional[list[tuple[str, str, str]]] = None,
+    managed_app_paths: Optional[set[Path]] = None,
+    excluded_app_paths: Optional[set[Path]] = None,
+) -> list[dict[str, Any]]:
+    """Inspect running Chromium/Electron `--type=gpu-process` processes and their main app process."""
     flags = list(required_flags) if required_flags is not None else list(DEFAULT_FLAGS)
+    proc_list = list(processes) if processes is not None else get_running_processes()
+    by_pid = {pid: (ppid, cmd) for pid, ppid, cmd in proc_list}
+
     results: list[dict[str, Any]] = []
-    for pid_str, command in get_running_commands():
+    for pid_str, ppid_str, command in proc_list:
         if "--type=gpu-process" not in command:
             continue
-        present = [flag for flag in flags if flag in command]
-        missing = [flag for flag in flags if flag not in command]
+
+        app_path = _extract_app_bundle_path(command)
+        resolved_app = _safe_resolve(app_path) if app_path is not None else None
+        bundle_prefix = f"{app_path}/Contents/" if app_path is not None else None
+
+        ancestors: list[tuple[str, str]] = []
+        seen: set[str] = {pid_str}
+        cur_ppid = ppid_str
+        for _ in range(8):
+            if not cur_ppid or cur_ppid in seen or cur_ppid not in by_pid:
+                break
+            seen.add(cur_ppid)
+            next_ppid, anc_cmd = by_pid[cur_ppid]
+            if bundle_prefix is not None and not anc_cmd.startswith(bundle_prefix):
+                break
+            ancestors.append((cur_ppid, anc_cmd))
+            cur_ppid = next_ppid
+
+        if not ancestors and app_path is not None:
+            macos_prefix = f"{app_path}/Contents/MacOS/"
+            for cand_pid, _, cand_cmd in proc_list:
+                if cand_cmd.startswith(macos_prefix) and "--type=" not in cand_cmd:
+                    ancestors.append((cand_pid, cand_cmd))
+                    break
+
+        parent_pid, parent_command = ancestors[-1] if ancestors else ("", "")
+
+        gpu_flags = [flag for flag in flags if _command_has_flag(command, flag)]
+        parent_flags = [
+            flag
+            for flag in flags
+            if any(_command_has_flag(anc_cmd, flag) for _, anc_cmd in ancestors)
+        ]
+        present = [flag for flag in flags if flag in gpu_flags or flag in parent_flags]
+        missing = [flag for flag in flags if flag not in present]
+
+        if managed_app_paths is None and excluded_app_paths is None:
+            category = "managed"
+        elif app_path is not None and (
+            (managed_app_paths and (app_path in managed_app_paths or resolved_app in managed_app_paths))
+        ):
+            category = "managed"
+        elif app_path is not None and (
+            (excluded_app_paths and (app_path in excluded_app_paths or resolved_app in excluded_app_paths))
+        ):
+            category = "excluded"
+        else:
+            category = "unmanaged"
+
         results.append(
             {
                 "pid": pid_str,
+                "parent_pid": parent_pid,
                 "app_name": _extract_app_name_from_command(command),
+                "app_path": str(app_path) if app_path is not None else "",
+                "category": category,
                 "command": command,
+                "parent_command": parent_command,
+                "gpu_flags": gpu_flags,
+                "parent_flags": parent_flags,
                 "present_flags": present,
                 "missing_flags": missing,
                 "ok": len(missing) == 0,
@@ -1254,12 +1338,27 @@ def cmd_status(args: argparse.Namespace) -> int:
         for item in skipped:
             print(f"  - {item['path']} ({item['reason']})")
 
-    gpu_procs = verify_running_gpu_processes(config["flags"])
+    managed_paths = {_safe_resolve(t["path"]) for t in targets}
+    excluded_paths = {_safe_resolve(s["path"]) for s in skipped}
+    gpu_procs = verify_running_gpu_processes(
+        config["flags"],
+        managed_app_paths=managed_paths,
+        excluded_app_paths=excluded_paths,
+    )
     print(f"\nRunning Chromium/Electron GPU processes ({len(gpu_procs)}):")
     if not gpu_procs:
         print("  (none running)")
     for proc in gpu_procs:
-        status_str = "OK (all flags active)" if proc["ok"] else f"MISSING: {' '.join(proc['missing_flags'])}"
+        if proc["category"] == "excluded":
+            status_str = "skipped (excluded by config)"
+        elif proc["category"] == "unmanaged":
+            status_str = "skipped (unmanaged Chromium app)"
+        elif proc["ok"]:
+            inherited = any(flag not in proc["gpu_flags"] for flag in proc["present_flags"])
+            parent_note = f" [main PID {proc['parent_pid']}]" if inherited and proc["parent_pid"] else ""
+            status_str = f"OK (all flags active){parent_note}"
+        else:
+            status_str = f"MISSING: {' '.join(proc['missing_flags'])}"
         print(f"  - PID {proc['pid']} [{proc['app_name']}]: {status_str}")
     return 0
 
@@ -1268,22 +1367,46 @@ def cmd_verify(args: argparse.Namespace) -> int:
     config_path, _ = _resolve_active_config_path(args.config)
     config = load_config(config_path, scan_dirs_default=default_scan_dirs_for_scope(resolve_scope("auto")))
     flags = config["flags"]
-    procs = verify_running_gpu_processes(flags)
+    targets, skipped = discover_electron_apps(config)
+    managed_paths = {_safe_resolve(t["path"]) for t in targets}
+    excluded_paths = {_safe_resolve(s["path"]) for s in skipped}
+    procs = verify_running_gpu_processes(
+        flags,
+        managed_app_paths=managed_paths,
+        excluded_app_paths=excluded_paths,
+    )
 
     if not procs:
         print("No running --type=gpu-process processes found.")
         return 0
 
     all_ok = True
+    checked_count = 0
     for proc in procs:
+        category = proc["category"]
+        if not args.all and category != "managed":
+            reason = (
+                "excluded by config"
+                if category == "excluded"
+                else "unmanaged Chromium app (check chrome://flags)"
+            )
+            print(f"[SKIPPED] PID {proc['pid']} ({proc['app_name']}): {reason}")
+            continue
+
+        checked_count += 1
         if proc["ok"]:
-            print(f"[OK]      PID {proc['pid']} ({proc['app_name']}): all {len(flags)} hybrid GPU flags active")
+            inherited = any(flag not in proc["gpu_flags"] for flag in proc["present_flags"])
+            parent_note = f" (via main PID {proc['parent_pid']})" if inherited and proc["parent_pid"] else ""
+            print(f"[OK]      PID {proc['pid']} ({proc['app_name']}): all {len(flags)} hybrid GPU flags active{parent_note}")
         else:
             all_ok = False
             print(
                 f"[MISSING] PID {proc['pid']} ({proc['app_name']}): missing {' '.join(proc['missing_flags'])}",
                 file=sys.stderr,
             )
+
+    if not args.all and checked_count == 0:
+        print("No running managed Electron --type=gpu-process processes found.")
     return 0 if all_ok else 1
 
 
@@ -1372,6 +1495,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.set_defaults(func=cmd_status)
 
     p_verify = subparsers.add_parser("verify", help="Verify running --type=gpu-process instances carry hybrid GPU flags")
+    p_verify.add_argument(
+        "--all",
+        action="store_true",
+        help="Also check excluded peripheral apps and unmanaged Chromium browsers",
+    )
     p_verify.set_defaults(func=cmd_verify)
 
     return parser
