@@ -11,7 +11,7 @@ Hardware-verified notes, configurations, and troubleshooting for **OpenCore Lega
 - **Memory**: 64 GB 1866 MHz DDR3 ECC
 - **GPUs**: Dual AMD FirePro D500 3 GB (`0x1002:0x679E`, GCN 1.0 / Tahiti LE / `amdgpu_gfx600`, `Legacy_GCN_7000`, `MTLGPUFamilyMac1`)
 - **Networking**: Broadcom BCM4360 Wi-Fi (`AirportBrcmNIC`), Dual Broadcom BCM57762 Gigabit Ethernet
-- **Verified OS**: macOS Sequoia 15.8.3 (with `thin-macpro61` CI validation green across Darwin 22–25 / Ventura through Tahoe 26)
+- **Verified OS**: macOS Sequoia 15.8.x and **macOS Tahoe `26.7.4` (`25G429`)** (see [`TAHOE_26_MIGRATION_WIKI.md`](./TAHOE_26_MIGRATION_WIKI.md) for the full Tahoe migration journal, troubleshooting playbook, and helper scripts)
 
 ### Running & Building from Source (macOS)
 
@@ -29,6 +29,7 @@ python3 Build-Project.command                   # Build .app and .pkg installers
   - `RestrictEvents.kext` suppresses `MacPro7,1` PCIe/memory error prompts (`revblock=pcie`) and applies the Ivy Bridge CoreGraphics `f16c` patch (`revpatch=sbvmm,f16c`) ([`misc.py`](./opencore_legacy_patcher/efi_builder/misc.py#L96-L137)).
   - `ModernAudio.present()` checks `real_model` (`oem-product` NVRAM = `MacPro6,1`), so `AppleHDA.kext` patching on macOS 26 Tahoe still activates under `MacPro7,1` spoofing.
 - **macOS 26 (Tahoe) USB Installer**: Requires a **32 GB+ USB drive** (20 GiB minimum size enforced in `gui_macos_installer_flash.py`).
+- **macOS 26 (Tahoe) Upgrade Note**: On **macOS Tahoe `26.7.4` (`25G429`)**, carrying over `Moderate` (`MacPro7,1`) + `disallow_cpufriend = true` caused a normal-boot freeze at `IOPPF: StartupPowerEvents: 0x0` → `mp_`. Switching back to native `MacPro6,1` defaults resolved it cleanly (stock Tahoe `AGPM` supports `MacPro6,1` `GFX1`/`GFX2` natively). Full journal and recovery scripts (`repair-tahoe-boot.sh`, `clear-tahoe-migration-loop.sh`, `reset-oclp-smbios-defaults.sh`, `tahoe-post-boot-validate.sh`) are in [`TAHOE_26_MIGRATION_WIKI.md`](./TAHOE_26_MIGRATION_WIKI.md).
 
 ---
 
