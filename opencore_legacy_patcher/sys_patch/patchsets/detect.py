@@ -202,8 +202,9 @@ class HardwarePatchsetDetection:
         if not Path(oclp_patch_path).exists():
             return False
         try:
-            oclp_plist = plistlib.load(open(oclp_patch_path, "rb"))
-        except Exception as e:
+            with Path(oclp_patch_path).open("rb") as fh:
+                oclp_plist = plistlib.load(fh)
+        except Exception:
             return False
         if "Modern Wireless" in oclp_plist:
             return True
@@ -252,25 +253,21 @@ class HardwarePatchsetDetection:
 
     def _strip_incompatible_hardware(self, present_hardware: list[BaseHardware]) -> list[BaseHardware]:
         """
-        Strip out incompatible hardware. Priority is given to Metal GPUs (specifically 31001 when applicable)
+        Strip out incompatible hardware.
 
         Notes:
         - Non-Metal GPUs are stripped out if any Metal GPUs are present
-        - Metal 3802 GPUs are stripped out if Metal 31001 GPUs are present on macOS Sequoia or newer
-          - Exception is made for "Graphics: AMD Legacy GCN" on Sequoia or newer
         """
         non_metal_gpu_present   = False
         metal_gpu_present       = False
         metal_3802_gpu_present  = False
         metal_31001_gpu_present = False
-        metal_31001_name        = None
 
         for hardware in present_hardware:
             hardware: BaseHardware
             sub_variant = hardware.hardware_variant_graphics_subclass()
             if sub_variant == HardwareVariantGraphicsSubclass.METAL_31001_GRAPHICS:
                 metal_31001_gpu_present = True
-                metal_31001_name = hardware.name()
             elif sub_variant == HardwareVariantGraphicsSubclass.METAL_3802_GRAPHICS:
                 metal_3802_gpu_present = True
             elif sub_variant == HardwareVariantGraphicsSubclass.NON_METAL_GRAPHICS:

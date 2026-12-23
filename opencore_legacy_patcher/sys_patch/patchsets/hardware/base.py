@@ -158,25 +158,6 @@ class BaseHardware(BasePatchset):
         return False
 
 
-    def _resolve_monterey_framebuffers(self) -> str:
-        """
-        Resolve patchset directory for framebuffers last supported in Monterey:
-        - AppleIntelBDWGraphics.kext
-        - AppleIntelBDWGraphicsFramebuffer.kext
-        - AppleIntelFramebufferAzul.kext
-        - AppleIntelHD5000Graphics.kext
-        - AppleIntelSKLGraphics.kext
-        - AppleIntelSKLGraphicsFramebuffer.kext
-        - AMDRadeonX4000.kext
-        - AMDRadeonX5000.kext
-        """
-        if self._xnu_major < os_data.sonoma.value:
-            return "12.5"
-        if self._xnu_float < self.macOS_14_4:
-            return "12.5-23"
-        return "12.5-23.4"
-
-
     def _dortania_internal_check(self) -> None:
         """
         Determine whether to unlock Dortania Developer mode

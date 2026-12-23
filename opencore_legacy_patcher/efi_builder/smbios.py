@@ -36,6 +36,7 @@ class BuildSMBIOS:
         self.model: str = model
         self.config: dict = config
         self.constants: constants.Constants = global_constants
+        self.support: support.BuildSupport = support.BuildSupport(self.model, self.constants, self.config)
 
         self._build()
 
@@ -49,32 +50,34 @@ class BuildSMBIOS:
             if self.constants.serial_settings == "None":
                 # Credit to Parrotgeek1 for boot.efi and hv_vmm_present patch sets
                 logging.info("- Enabling Board ID exemption patch")
-                support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["Booter"]["Patch"], "Comment", "Skip Board ID check")["Enabled"] = True
+                self.support.get_item_by_kv(self.config["Booter"]["Patch"], "Comment", "Skip Board ID check")["Enabled"] = True
 
             else:
                 logging.info("- Enabling SMC exemption patch")
-                support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["Kernel"]["Patch"], "Identifier", "com.apple.driver.AppleSMC")["Enabled"] = True
-                support.BuildSupport(self.model, self.constants, self.config).enable_kext("SMC-Spoof.kext", self.constants.smcspoof_version, self.constants.smcspoof_path)
+                self.support.get_item_by_kv(self.config["Kernel"]["Patch"], "Identifier", "com.apple.driver.AppleSMC")["Enabled"] = True
+                self.support.enable_kext("SMC-Spoof.kext", self.constants.smcspoof_version, self.constants.smcspoof_path)
 
         if self.constants.serial_settings in ["Moderate", "Advanced"]:
             logging.info("- Enabling USB Rename Patches")
-            support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["ACPI"]["Patch"], "Comment", "XHC1 to SHC1")["Enabled"] = True
-            support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["ACPI"]["Patch"], "Comment", "EHC1 to EH01")["Enabled"] = True
-            support.BuildSupport(self.model, self.constants, self.config).get_item_by_kv(self.config["ACPI"]["Patch"], "Comment", "EHC2 to EH02")["Enabled"] = True
+            self.support.get_item_by_kv(self.config["ACPI"]["Patch"], "Comment", "XHC1 to SHC1")["Enabled"] = True
+            self.support.get_item_by_kv(self.config["ACPI"]["Patch"], "Comment", "EHC1 to EH01")["Enabled"] = True
+            self.support.get_item_by_kv(self.config["ACPI"]["Patch"], "Comment", "EHC2 to EH02")["Enabled"] = True
 
         if self.model == self.constants.override_smbios:
             logging.info("- Adding -no_compat_check")
             self.config["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"] += " -no_compat_check"
 
     def _patch_usb_map(self, map_path, spoofed_model, serial_settings):
-        config = plistlib.load(Path(map_path).open("rb"))
+        with Path(map_path).open("rb") as fh:
+            config = plistlib.load(fh)
         renames = {"EHC1": "EH01", "EHC2": "EH02", "XHC1": "SHC1"} if serial_settings in ["Moderate", "Advanced"] else {}
         for personality in config["IOKitPersonalities_x86_64"].values():
             personality["model"] = spoofed_model
             name = personality.get("IONameMatch")
             if name in renames:
                 personality["IONameMatch"] = renames[name]
-        plistlib.dump(config, Path(map_path).open("wb"), sort_keys=True)
+        with Path(map_path).open("wb") as fh:
+            plistlib.dump(config, fh, sort_keys=True)
 
     def set_smbios(self) -> None:
         """
@@ -143,32 +146,49 @@ class BuildSMBIOS:
                 self.config["NVRAM"]["Add"]["4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102"]["OCLP-Spoofed-SN"] = self.constants.custom_serial_number
                 self.config["NVRAM"]["Add"]["4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102"]["OCLP-Spoofed-MLB"] = self.constants.custom_board_serial_number
 
+        # Guard against cross-generation SMBIOS spoofing without CPUFriend (e.g. MacPro7,1 on MacPro6,1)
+        if (
+            self.spoofed_model != self.model
+            and self.constants.serial_settings in ["Moderate", "Advanced"]
+            and self.constants.disallow_cpufriend is True
+        ):
+            logging.warning(
+                f"- WARNING: Spoofing {self.spoofed_model} on {self.model} with disallow_cpufriend=True "
+                "applies mismatched platform power management without CPUFriend and can cause "
+                "IOPPF -> mp_kdp_enter() boot freezes on macOS 26 Tahoe! "
+                "Prefer native MacPro6,1 defaults (serial_settings='None') or enable CPUFriend."
+            )
+
         # USB Map and CPUFriend Patching
         for bundle_name in ["USB-Map.kext", "USB-Map-Tahoe.kext"]:
-            if support.BuildSupport(self.model, self.constants, self.config).get_kext_by_bundle_path(bundle_name)["Enabled"]:
+            if self.support.get_kext_by_bundle_path(bundle_name)["Enabled"]:
                 map_path = self.constants.kexts_path / bundle_name / "Contents/Info.plist"
                 self._patch_usb_map(map_path, self.spoofed_model, self.constants.serial_settings)
 
         if self.constants.allow_oc_everywhere is False and self.constants.disallow_cpufriend is False and self.constants.serial_settings != "None":
             # Adjust CPU Friend Data to correct SMBIOS
             new_cpu_ls = Path(self.constants.pp_contents_folder) / Path("Info.plist")
-            cpu_config = plistlib.load(Path(new_cpu_ls).open("rb"))
+            with new_cpu_ls.open("rb") as fh:
+                cpu_config = plistlib.load(fh)
             string_stuff = str(cpu_config["IOKitPersonalities"]["CPUFriendDataProvider"]["cf-frequency-data"])
             string_stuff = string_stuff.replace(self.model, self.spoofed_model)
             string_stuff = ast.literal_eval(string_stuff)
             cpu_config["IOKitPersonalities"]["CPUFriendDataProvider"]["cf-frequency-data"] = string_stuff
-            plistlib.dump(cpu_config, Path(new_cpu_ls).open("wb"), sort_keys=True)
+            with new_cpu_ls.open("wb") as fh:
+                plistlib.dump(cpu_config, fh, sort_keys=True)
 
         if self.constants.allow_oc_everywhere is False and self.constants.serial_settings != "None":
             new_agpm_ls = Path(self.constants.agpm_contents_folder) / Path("Info.plist")
-            agpm_config = plistlib.load(Path(new_agpm_ls).open("rb"))
+            with new_agpm_ls.open("rb") as fh:
+                agpm_config = plistlib.load(fh)
             agpm_config["IOKitPersonalities"]["AGPM"]["Machines"][self.spoofed_board] = agpm_config["IOKitPersonalities"]["AGPM"]["Machines"].pop(self.model)
 
             for entry in list(agpm_config["IOKitPersonalities"]["AGPM"]["Machines"]):
                 if not entry.startswith(self.spoofed_board):
                     agpm_config["IOKitPersonalities"]["AGPM"]["Machines"].pop(entry)
 
-            plistlib.dump(agpm_config, Path(new_agpm_ls).open("wb"), sort_keys=True)
+            with new_agpm_ls.open("wb") as fh:
+                plistlib.dump(agpm_config, fh, sort_keys=True)
 
 
     def _minimal_serial_patch(self) -> None:

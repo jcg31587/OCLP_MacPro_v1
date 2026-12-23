@@ -29,6 +29,7 @@ class BuildGraphicsAudio:
         self.config: dict = config
         self.constants: constants.Constants = global_constants
         self.computer: device_probe.Computer = self.constants.computer
+        self.support: support.BuildSupport = support.BuildSupport(self.model, self.constants, self.config)
 
         self._build()
 
@@ -51,8 +52,8 @@ class BuildGraphicsAudio:
         """
 
         if self.constants.allow_oc_everywhere is False and self.constants.serial_settings != "None":
-            if not support.BuildSupport(self.model, self.constants, self.config).get_kext_by_bundle_path("WhateverGreen.kext")["Enabled"] is True:
-                support.BuildSupport(self.model, self.constants, self.config).enable_kext("WhateverGreen.kext", self.constants.whatevergreen_version, self.constants.whatevergreen_path)
+            if not self.support.get_kext_by_bundle_path("WhateverGreen.kext")["Enabled"] is True:
+                self.support.enable_kext("WhateverGreen.kext", self.constants.whatevergreen_version, self.constants.whatevergreen_path)
 
         # Mac Pro handling
         if self.model in model_array.MacPro:
@@ -83,8 +84,8 @@ class BuildGraphicsAudio:
                 logging.info("- Adding Mac Pro, Xserve DRM patches")
                 self.config["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"] += " shikigva=128 unfairgva=1 -wegtree"
 
-            if not support.BuildSupport(self.model, self.constants, self.config).get_kext_by_bundle_path("WhateverGreen.kext")["Enabled"] is True:
-                support.BuildSupport(self.model, self.constants, self.config).enable_kext("WhateverGreen.kext", self.constants.whatevergreen_version, self.constants.whatevergreen_path)
+            if not self.support.get_kext_by_bundle_path("WhateverGreen.kext")["Enabled"] is True:
+                self.support.enable_kext("WhateverGreen.kext", self.constants.whatevergreen_version, self.constants.whatevergreen_path)
 
 
     def _firmware_handling(self) -> None:
@@ -112,4 +113,4 @@ class BuildGraphicsAudio:
         Path(self.constants.agpm_kext_folder).mkdir()
         Path(self.constants.agpm_contents_folder).mkdir()
         shutil.copy(agpm_map_path, self.constants.agpm_contents_folder)
-        support.BuildSupport(self.model, self.constants, self.config).get_kext_by_bundle_path("AGPM-Override.kext")["Enabled"] = True
+        self.support.get_kext_by_bundle_path("AGPM-Override.kext")["Enabled"] = True

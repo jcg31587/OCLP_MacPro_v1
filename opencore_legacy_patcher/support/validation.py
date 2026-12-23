@@ -38,7 +38,7 @@ class PatcherValidation:
     def __init__(self, global_constants: constants.Constants, verify_unused_files: bool = False) -> None:
         self.constants: constants.Constants = global_constants
         self.verify_unused_files = verify_unused_files
-        self.active_patchset_files = []
+        self.active_patchset_files: set[str] = set()
 
         self.constants.validate = True
 
@@ -99,7 +99,6 @@ class PatcherValidation:
             minor_kernel (int): Minor kernel version
         """
 
-        patch_type_merge_exempt     = ["MechanismPlugins", "ModulePlugins"]
         patch_type_overwrite_exempt = []
 
         patchset = HardwarePatchsetDetection(self.constants, xnu_major=major_kernel, xnu_minor=minor_kernel, validation=True).patches
@@ -124,17 +123,13 @@ class PatcherValidation:
                             if install_type in [PatchType.OVERWRITE_SYSTEM_VOLUME, PatchType.OVERWRITE_DATA_VOLUME]:
                                 if install_file.endswith(".framework") and install_file not in patch_type_overwrite_exempt:
                                     raise Exception(f"{install_file} used with {install_type}, are you certain this is correct?")
-                            elif install_type in [PatchType.MERGE_SYSTEM_VOLUME, PatchType.MERGE_DATA_VOLUME]:
-                                if not install_file.endswith(".framework") and install_file not in patch_type_merge_exempt:
-                                    raise Exception(f"{install_file} used with {install_type}, are you certain this is correct?")
 
                             source_file = str(self.constants.payload_local_binaries_root_path) + "/" + patchset[patch_core][install_type][install_directory][install_file] + install_directory + "/" + install_file
                             if not Path(source_file).exists():
                                 logging.info(f"File not found: {source_file}")
                                 raise Exception(f"Failed to find {source_file}")
                             if self.verify_unused_files is True:
-                                if source_file not in self.active_patchset_files:
-                                    self.active_patchset_files.append(source_file)
+                                self.active_patchset_files.add(source_file)
 
         logging.info(f"Validating against Darwin {major_kernel}.{minor_kernel}")
         if not sys_patch_helpers.SysPatchHelpers(self.constants).generate_patchset_plist(patchset, f"OpenCore-Legacy-Patcher-{major_kernel}.{minor_kernel}.plist", None, None):
@@ -244,7 +239,7 @@ class PatcherValidation:
 
         Note this function is extremely slow, so only manually run when needed
         """
-        if self.active_patchset_files == []:
+        if not self.active_patchset_files:
             return
 
         unused_files = []

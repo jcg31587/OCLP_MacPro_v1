@@ -41,7 +41,8 @@ class KernelCacheSupport:
         try:
             aux_cache_path = Path(self.mount_location_data) / Path("/private/var/db/KernelExtensionManagement/AuxKC/CurrentAuxKC/com.apple.kcgen.instructions.plist")
             if aux_cache_path.exists():
-                aux_cache_data = plistlib.load((aux_cache_path).open("rb"))
+                with aux_cache_path.open("rb") as fh:
+                    aux_cache_data = plistlib.load(fh)
                 for kext in aux_cache_data["kextsToBuild"]:
                     if "bundlePathMainOS" in aux_cache_data["kextsToBuild"][kext]:
                         if aux_cache_data["kextsToBuild"][kext]["bundlePathMainOS"] == f"/Library/Extensions/{kext_name}":
@@ -92,7 +93,8 @@ class KernelCacheSupport:
 
         logging.info(f"  - Adding AuxKC support to {install_file}")
         plist_path = Path(Path(source_folder_path) / Path(install_file) / Path("Contents/Info.plist"))
-        plist_data = plistlib.load((plist_path).open("rb"))
+        with plist_path.open("rb") as fh:
+            plist_data = plistlib.load(fh)
 
         # Check if we need to update the 'OSBundleRequired' entry
         if not plist_data["CFBundleIdentifier"].startswith("com.apple."):
@@ -102,7 +104,8 @@ class KernelCacheSupport:
                 return updated_install_location
 
         plist_data["OSBundleRequired"] = "Auxiliary"
-        plistlib.dump(plist_data, plist_path.open("wb"))
+        with plist_path.open("wb") as fh:
+            plistlib.dump(plist_data, fh)
 
         return updated_install_location
 
@@ -124,7 +127,8 @@ class KernelCacheSupport:
         logging.info("- Cleaning Auxiliary Kernel Collection")
         oclp_path = "/System/Library/CoreServices/OpenCore-Legacy-Patcher.plist"
         if Path(oclp_path).exists():
-            oclp_plist_data = plistlib.load(Path(oclp_path).open("rb"))
+            with Path(oclp_path).open("rb") as fh:
+                oclp_plist_data = plistlib.load(fh)
             for key in oclp_plist_data:
                 if isinstance(oclp_plist_data[key], (bool, int)):
                     continue
@@ -156,10 +160,15 @@ class KernelCacheSupport:
             try:
                 if datetime.fromtimestamp(file.stat().st_mtime) < datetime(2021, 10, 1):
                     logging.info(f"  - Relocating {file.name} kext to {relocation_path}")
-                    if Path(relocation_path) / Path(file.name).exists():
-                        subprocess_wrapper.run_as_root(["/bin/rm", "-Rf", relocation_path / Path(file.name)])
-                    subprocess_wrapper.run_as_root(["/bin/mv", file, relocation_path])
-            except:
-                # Some users have the most cursed /L*/E* folders
-                # ex. Symlinks pointing to symlinks pointing to dead files
-                pass
+                    dest = Path(relocation_path) / file.name
+                    if dest.exists():
+                        subprocess_wrapper.run_as_root(["/bin/rm", "-Rf", str(dest)])
+                    subprocess_wrapper.run_as_root(["/bin/mv", str(file), relocation_path])
+            except Exception as e:
+                logging.warning(f"  - Failed to relocate {file.name}: {e}")
+
+        # Clean up any stale 0-byte temp AuxiliaryKernelExtensions.kc.* files left by interrupted boots
+        for stale_kc in Path("/Library/KernelCollections").glob("AuxiliaryKernelExtensions.kc.*"):
+            if stale_kc.is_file():
+                logging.info(f"  - Removing stale temp AuxKC file: {stale_kc.name}")
+                subprocess_wrapper.run_as_root(["/bin/rm", "-f", str(stale_kc)])

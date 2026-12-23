@@ -123,11 +123,13 @@ class BuildSupport:
         """
 
         logging.info("- Validating generated config")
-        if not Path(self.constants.opencore_release_folder / Path("EFI/OC/config.plist")):
+        config_plist_path = Path(self.constants.opencore_release_folder / Path("EFI/OC/config.plist"))
+        if not config_plist_path.exists():
             logging.info("- OpenCore config file missing!!!")
             raise Exception("OpenCore config file missing")
 
-        config_plist = plistlib.load(Path(self.constants.opencore_release_folder / Path("EFI/OC/config.plist")).open("rb"))
+        with config_plist_path.open("rb") as fh:
+            config_plist = plistlib.load(fh)
 
         for acpi in config_plist["ACPI"]["Add"]:
             if not Path(self.constants.opencore_release_folder / Path("EFI/OC/ACPI") / Path(acpi["Path"])).exists():
@@ -160,13 +162,15 @@ class BuildSupport:
 
         # Validating local files
         # Report if they have no associated config.plist entry (i.e. they're not being used)
+        configured_tools = {x["Path"] for x in config_plist["Misc"]["Tools"]}
         for tool_files in Path(self.constants.opencore_release_folder / Path("EFI/OC/Tools")).glob("*"):
-            if tool_files.name not in [x["Path"] for x in config_plist["Misc"]["Tools"]]:
+            if tool_files.name not in configured_tools:
                 logging.info(f"- Missing tool from config: {tool_files.name}")
                 raise Exception(f"Missing tool from config: {tool_files.name}")
 
+        configured_drivers = {x["Path"] for x in config_plist["UEFI"]["Drivers"]}
         for driver_file in Path(self.constants.opencore_release_folder / Path("EFI/OC/Drivers")).glob("*"):
-            if driver_file.name not in [x["Path"] for x in config_plist["UEFI"]["Drivers"]]:
+            if driver_file.name not in configured_drivers:
                 logging.info(f"- Found extra driver: {driver_file.name}")
                 raise Exception(f"Found extra driver: {driver_file.name}")
 
@@ -181,7 +185,8 @@ class BuildSupport:
             if not Path(kext_folder / Path("Contents/Info.plist")).exists():
                 continue
 
-            kext_data = plistlib.load(Path(kext_folder / Path("Contents/Info.plist")).open("rb"))
+            with Path(kext_folder / Path("Contents/Info.plist")).open("rb") as fh:
+                kext_data = plistlib.load(fh)
             if "CFBundleExecutable" in kext_data:
                 expected_executable = Path(kext_folder / Path("Contents/MacOS") / Path(kext_data["CFBundleExecutable"]))
                 if not expected_executable.exists():
@@ -230,18 +235,17 @@ class BuildSupport:
 
         # Remove unused plugins inside of kexts
         # Following plugins are sometimes unused as there's different variants machines need
-        known_unused_plugins = [
+        known_unused_plugins = {
             "AirPortBrcm4360_Injector.kext",
             "AirPortBrcmNIC_Injector.kext"
-        ]
+        }
+        enabled_plugin_names = {
+            Path(enabled_kext["BundlePath"]).name
+            for enabled_kext in self.config["Kernel"]["Add"]
+        }
         for kext in Path(self.constants.opencore_release_folder / Path("EFI/OC/Kexts")).glob("*.kext"):
             for plugin in Path(kext / "Contents/PlugIns/").glob("*.kext"):
-                should_remove = True
-                for enabled_kexts in self.config["Kernel"]["Add"]:
-                    if enabled_kexts["BundlePath"].endswith(plugin.name):
-                        should_remove = False
-                        break
-                if should_remove:
+                if plugin.name not in enabled_plugin_names:
                     if plugin.name not in known_unused_plugins:
                         raise Exception(f" - Unknown plugin found: {plugin.name}")
                     shutil.rmtree(plugin)

@@ -16,11 +16,6 @@ from datetime import datetime
 
 from .. import constants
 
-from . import (
-    analytics_handler,
-    global_settings
-)
-
 
 class InitializeLoggingSupport:
     """
@@ -166,12 +161,17 @@ class InitializeLoggingSupport:
         Start logging, used as easily identifiable start point in logs
         """
 
-        str_msg = f"# OpenCore Legacy Patcher ({self.constants.patcher_version}) #"
-        str_len = len(str_msg)
+        lines = [
+            f"OpenCore Legacy Patcher ({self.constants.patcher_version}) — MacPro6,1 D500 Edition",
+            "WARNING: FOR MacPro6,1 (LATE 2013, DUAL FIREPRO D500) ONLY!",
+            "UNOFFICIAL COMMUNITY FORK — YOU ARE USING THIS AT YOUR OWN RISK!",
+        ]
+        width = max(len(line) for line in lines) + 4
 
-        logging.info('#' * str_len)
-        logging.info(str_msg)
-        logging.info('#' * str_len)
+        logging.info("#" * width)
+        for line in lines:
+            logging.info(f"# {line.ljust(width - 4)} #")
+        logging.info("#" * width)
 
         logging.info("Log file set:")
         logging.info(f"  {self.log_filepath}")

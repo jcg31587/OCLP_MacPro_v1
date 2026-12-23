@@ -149,14 +149,15 @@ class PatchSysVolume:
             return False
 
         try:
-            mounted_data = plistlib.load(open(mounted_system_version, "rb"))
+            with open(mounted_system_version, "rb") as fh:
+                mounted_data = plistlib.load(fh)
             if mounted_data["ProductBuildVersion"] != self.constants.detected_os_build:
                 logging.error(
                     f"- SystemVersion.plist build version mismatch: found {mounted_data['ProductVersion']} ({mounted_data['ProductBuildVersion']}), expected {self.constants.detected_os_version} ({self.constants.detected_os_build})"
                     )
                 logging.error("An update is in progress on your machine and patching cannot continue until it is cancelled or finished")
                 return False
-        except:
+        except Exception:
             logging.error("- Failed to parse SystemVersion.plist")
             return False
 
@@ -464,8 +465,13 @@ class PatchSysVolume:
                         logging.info(f"- Running Process:\n{process}")
                         subprocess_wrapper.run_and_verify(process, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, shell=True)
 
-        if "AMD Legacy GCN" in required_patches:
-            sys_patch_helpers.SysPatchHelpers(self.constants).disable_window_server_caching()
+        if "AVX2" not in self.constants.computer.cpu.leafs:
+            drivers = {
+                name
+                for patch in required_patches.values()
+                for name in patch.get(PatchType.OVERWRITE_SYSTEM_VOLUME, {}).get("/System/Library/Extensions", {})
+            }
+            sys_patch_helpers.SysPatchHelpers(self.constants).clear_amd_shader_caches(drivers)
 
         self._write_patchset(required_patches)
 
@@ -559,6 +565,9 @@ class PatchSysVolume:
             detected_os=self.constants.detected_os,
             skip_root_kmutil_requirement=self.skip_root_kmutil_requirement
         ).clean_auxiliary_kc()
+
+        # Clear any stuck Preboot -bsdmgroot migration flags before sealing
+        sys_patch_helpers.SysPatchHelpers(self.constants).clear_stale_preboot_migration_flags()
 
         # Ensure KDK is properly installed
         self._merge_kdk_with_root(save_hid_cs=False)

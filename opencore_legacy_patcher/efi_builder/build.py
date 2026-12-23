@@ -14,6 +14,7 @@ from datetime import date
 
 from .. import constants
 
+from ..datasets import model_array
 from ..support import utilities
 
 from .networking import (
@@ -47,6 +48,8 @@ class BuildOpenCore:
         self.model: str = model
         self.config: dict = None
         self.constants: constants.Constants = global_constants
+        self.support: support.BuildSupport = None
+        self.smbios_builder: smbios.BuildSMBIOS = None
 
         self._build_opencore()
 
@@ -59,11 +62,19 @@ class BuildOpenCore:
         utilities.cls()
         logging.info(f"Building Configuration {'for external' if self.constants.custom_model else 'on model'}: {self.model}")
 
+        if self.model not in model_array.SupportedSMBIOS:
+            raise ValueError(
+                f"Unsupported Mac model '{self.model}'. "
+                "This OpenCore Legacy Patcher fork is strictly for Late 2013 Mac Pro (MacPro6,1) ONLY — "
+                f"supported models: {model_array.SupportedSMBIOS}. Do NOT use on any other Mac."
+            )
+
         self._generate_base()
+        self.support = support.BuildSupport(self.model, self.constants, self.config)
         self._set_revision()
 
         # Set Lilu and co.
-        support.BuildSupport(self.model, self.constants, self.config).enable_kext("Lilu.kext", self.constants.lilu_version, self.constants.lilu_path)
+        self.support.enable_kext("Lilu.kext", self.constants.lilu_version, self.constants.lilu_path)
         self.config["Kernel"]["Quirks"]["DisableLinkeditJettison"] = True
 
         # macOS Sequoia support for Lilu plugins
@@ -80,7 +91,9 @@ class BuildOpenCore:
             security.BuildSecurity,
             misc.BuildMiscellaneous
         ]:
-            function(self.model, self.constants, self.config)
+            instance = function(self.model, self.constants, self.config)
+            if function is smbios.BuildSMBIOS:
+                self.smbios_builder = instance
 
         # Work-around ocvalidate
         if self.constants.validate is False:
@@ -109,12 +122,14 @@ class BuildOpenCore:
         logging.info("")
         logging.info(f"- Adding OpenCore v{self.constants.opencore_version} {'DEBUG' if self.constants.opencore_debug is True else 'RELEASE'}")
         shutil.copy(self.constants.opencore_zip_source, self.constants.build_path)
-        zipfile.ZipFile(self.constants.opencore_zip_copied).extractall(self.constants.build_path)
+        with zipfile.ZipFile(self.constants.opencore_zip_copied) as zf:
+            zf.extractall(self.constants.build_path)
 
         # Setup config.plist for editing
         logging.info("- Adding config.plist for OpenCore")
         shutil.copy(self.constants.plist_template, self.constants.oc_folder)
-        self.config = plistlib.load(Path(self.constants.plist_path).open("rb"))
+        with Path(self.constants.plist_path).open("rb") as fh:
+            self.config = plistlib.load(fh)
 
 
     def _set_revision(self) -> None:
@@ -141,7 +156,8 @@ class BuildOpenCore:
         Save config.plist to disk
         """
 
-        plistlib.dump(self.config, Path(self.constants.plist_path).open("wb"), sort_keys=True)
+        with Path(self.constants.plist_path).open("wb") as fh:
+            plistlib.dump(self.config, fh, sort_keys=True)
 
 
     def _build_opencore(self) -> None:
@@ -158,13 +174,13 @@ class BuildOpenCore:
         # Generate OpenCore Configuration
         self._build_efi()
         if self.constants.allow_oc_everywhere is False or self.constants.allow_native_spoofs is True or (self.constants.custom_serial_number != "" and self.constants.custom_board_serial_number != ""):
-            smbios.BuildSMBIOS(self.model, self.constants, self.config).set_smbios()
-        support.BuildSupport(self.model, self.constants, self.config).cleanup()
+            self.smbios_builder.set_smbios()
+        self.support.cleanup()
         self._save_config()
 
         # Post-build handling
-        support.BuildSupport(self.model, self.constants, self.config).sign_files()
-        support.BuildSupport(self.model, self.constants, self.config).validate_pathing()
+        self.support.sign_files()
+        self.support.validate_pathing()
 
         logging.info("")
         logging.info(f"Your OpenCore EFI for {self.model} has been built at:")

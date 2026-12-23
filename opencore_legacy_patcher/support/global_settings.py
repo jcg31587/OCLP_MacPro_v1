@@ -34,7 +34,8 @@ class GlobalEnviromentSettings:
 
         if Path(self.global_settings_plist).exists():
             try:
-                plist = plistlib.load(Path(self.global_settings_plist).open("rb"))
+                with Path(self.global_settings_plist).open("rb") as fh:
+                    plist = plistlib.load(fh)
             except Exception as e:
                 logging.error("Error: Unable to read global settings file")
                 logging.error(e)
@@ -50,7 +51,8 @@ class GlobalEnviromentSettings:
         """
         if Path(self.global_settings_plist).exists():
             try:
-                plist = plistlib.load(Path(self.global_settings_plist).open("rb"))
+                with Path(self.global_settings_plist).open("rb") as fh:
+                    plist = plistlib.load(fh)
             except Exception as e:
                 logging.error("Error: Unable to read global settings file")
                 logging.error(e)
@@ -58,7 +60,8 @@ class GlobalEnviromentSettings:
             if property_name in plist:
                 del plist[property_name]
                 try:
-                    plistlib.dump(plist, Path(self.global_settings_plist).open("wb"))
+                    with Path(self.global_settings_plist).open("wb") as fh:
+                        plistlib.dump(plist, fh)
                 except PermissionError:
                     logging.info("Failed to write to global settings")
 
@@ -70,14 +73,16 @@ class GlobalEnviromentSettings:
 
         if Path(self.global_settings_plist).exists():
             try:
-                plist = plistlib.load(Path(self.global_settings_plist).open("rb"))
+                with Path(self.global_settings_plist).open("rb") as fh:
+                    plist = plistlib.load(fh)
             except Exception as e:
                 logging.error("Error: Unable to read global settings file")
                 logging.error(e)
                 return
             plist[property_name] = property_value
             try:
-                plistlib.dump(plist, Path(self.global_settings_plist).open("wb"))
+                with Path(self.global_settings_plist).open("wb") as fh:
+                    plistlib.dump(plist, fh)
             except PermissionError:
                 logging.info("Failed to write to global settings file")
 
@@ -86,7 +91,8 @@ class GlobalEnviromentSettings:
         if Path(self.global_settings_plist).exists():
             return
         try:
-            plistlib.dump({"Developed by Dortania": True,}, Path(self.global_settings_plist).open("wb"))
+            with Path(self.global_settings_plist).open("wb") as fh:
+                plistlib.dump({"Developed by Dortania": True,}, fh)
         except PermissionError:
             logging.info("Permission error: Unable to write to global settings file")
 
@@ -102,15 +108,18 @@ class GlobalEnviromentSettings:
         if Path(defaults_path).exists():
             # merge defaults with global settings
             try:
-                defaults_plist = plistlib.load(Path(defaults_path).open("rb"))
-                global_settings_plist = plistlib.load(Path(self.global_settings_plist).open("rb"))
+                with defaults_path.open("rb") as fh:
+                    defaults_plist = plistlib.load(fh)
+                with Path(self.global_settings_plist).open("rb") as fh:
+                    global_settings_plist = plistlib.load(fh)
             except Exception as e:
                 logging.error("Error: Unable to read global settings file")
                 logging.error(e)
                 return
             global_settings_plist.update(defaults_plist)
             try:
-                plistlib.dump(global_settings_plist, Path(self.global_settings_plist).open("wb"))
+                with Path(self.global_settings_plist).open("wb") as fh:
+                    plistlib.dump(global_settings_plist, fh)
             except PermissionError:
                 logging.info("Permission error: Unable to write to global settings file")
                 return

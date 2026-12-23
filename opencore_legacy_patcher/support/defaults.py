@@ -104,7 +104,7 @@ class GenerateDefaults:
         # Needed for macOS Monterey to allow OTA updates
         try:
             spoof_model = generate_smbios.set_smbios_model_spoof(self.model)
-        except:
+        except Exception:
             # Native Macs (mainly M1s) will error out as they don't know what SMBIOS to spoof to
             # As we don't spoof on native models, we can safely ignore this
             spoof_model = self.model
@@ -233,7 +233,8 @@ class GenerateDefaults:
             return
 
         try:
-            plist = plistlib.load(Path(settings_plist).open("rb"))
+            with Path(settings_plist).open("rb") as fh:
+                plist = plistlib.load(fh)
         except Exception as e:
             logging.error("Error: Unable to read global settings file")
             logging.error(e)

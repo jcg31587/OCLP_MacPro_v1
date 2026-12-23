@@ -1,5 +1,10 @@
 # MacPro6,1 (Late 2013, Dual FirePro D500) — macOS Tahoe 26.7.4 Migration Journal & Wiki
 
+> [!CAUTION]
+> **ONLY FOR THE LATE 2013 MAC PRO (`MacPro6,1`) WITH DUAL AMD FIREPRO D500 GPUs — YOU ARE DOING THIS AT YOUR OWN RISK!**
+>
+> This is an unofficial community guide and recovery playbook. Modifying your EFI partition, Preboot volume, or root snapshot can cause boot failures or data loss. Always maintain a full backup and a verified, bootable fallback EFI USB drive before making any system changes.
+
 A shareable field journal, root-cause analysis, and recovery playbook documenting how a **Late 2013 Mac Pro (`MacPro6,1`, Dual AMD FirePro D500)** was upgraded from **macOS Sequoia `15.8.4` (`24H326`)** to **macOS Tahoe `26.7.4` (`25G429`)** using **OpenCore Legacy Patcher `3.0.0`**, including every error encountered, the exact log evidence behind each fix, and standalone helper scripts you can reuse.
 
 > **TL;DR — The Two Real Blockers After Upgrading**

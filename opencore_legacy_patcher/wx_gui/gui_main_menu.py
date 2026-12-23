@@ -89,13 +89,18 @@ class MainFrame(wx.Frame):
         title_label.SetFont(gui_support.font_factory(25, wx.FONTWEIGHT_BOLD))
         title_label.Centre(wx.HORIZONTAL)
 
-        version_label = wx.StaticText(self, label=f"Version {self.constants.patcher_version}{' (Nightly)' if not self.constants.commit_info[0].startswith('refs/tags') else ''}", pos=(-1, title_label.GetPosition()[1] + 32))
+        version_label = wx.StaticText(self, label=f"Version {self.constants.patcher_version}{' (Nightly)' if not self.constants.commit_info[0].startswith('refs/tags') else ''} — MacPro6,1 D500 Edition", pos=(-1, title_label.GetPosition()[1] + 32))
         version_label.SetFont(gui_support.font_factory(13, wx.FONTWEIGHT_NORMAL))
         version_label.Centre(wx.HORIZONTAL)
         version_label.SetForegroundColour(wx.Colour(128, 128, 128))
 
+        warning_label = wx.StaticText(self, label="MacPro6,1 (Late 2013) ONLY — Unofficial Fork — USE AT YOUR OWN RISK", pos=(-1, version_label.GetPosition()[1] + 22))
+        warning_label.SetFont(gui_support.font_factory(11, wx.FONTWEIGHT_BOLD))
+        warning_label.Centre(wx.HORIZONTAL)
+        warning_label.SetForegroundColour(wx.Colour(210, 60, 40))
+
         # Text: Model: {Build or Host Model}
-        model_label = wx.StaticText(self, label=f"Model: {self.constants.custom_model or self.constants.computer.real_model}", pos=(-1, version_label.GetPosition()[1] + 30))
+        model_label = wx.StaticText(self, label=f"Model: {self.constants.custom_model or self.constants.computer.real_model}", pos=(-1, warning_label.GetPosition()[1] + 24))
         model_label.SetFont(gui_support.font_factory(13, wx.FONTWEIGHT_NORMAL))
         model_label.Centre(wx.HORIZONTAL)
         self.model_label = model_label
@@ -395,7 +400,7 @@ class MainFrame(wx.Frame):
         response = requests.get(url).json()
         try:
             changelog = response["body"].split("## Asset Information")[0]
-        except: #if user constantly checks for updates, github will rate limit them
+        except Exception: #if user constantly checks for updates, github will rate limit them
             changelog = """## Unable to fetch changelog
 
 Please check the Github page for more information about this release."""

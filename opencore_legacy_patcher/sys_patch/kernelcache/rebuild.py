@@ -28,20 +28,14 @@ class RebuildKernelCache:
         Determine the correct method to rebuild the kernel cache
         """
         if self.os_version >= os_data.os_data.big_sur:
-            if self.os_version >= os_data.os_data.ventura:
-                if self.auxiliary_cache_only:
-                    from .kernel_collection.auxiliary import AuxiliaryKernelCollection
-                    return AuxiliaryKernelCollection(self.mount_location)
+            if self.os_version >= os_data.os_data.ventura and self.auxiliary_cache_only:
+                from .kernel_collection.auxiliary import AuxiliaryKernelCollection
+                return AuxiliaryKernelCollection(self.mount_location)
 
             from .kernel_collection.boot_system import BootSystemKernelCollections
             return BootSystemKernelCollections(self.mount_location, self.os_version, self.auxiliary_cache)
 
-        if os_data.os_data.catalina >= self.os_version >= os_data.os_data.lion:
-            from .prelinked.prelinked import PrelinkedKernel
-            return PrelinkedKernel(self.mount_location)
-
-        from .mkext.mkext import MKext
-        return MKext(self.mount_location)
+        raise ValueError(f"Unsupported OS version for kernel cache rebuild: Darwin {self.os_version}")
 
 
     def rebuild(self) -> bool:

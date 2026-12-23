@@ -13,8 +13,7 @@ from ..detections import device_probe
 
 from ..datasets import (
     model_array,
-    smbios_data,
-    cpu_data
+    smbios_data
 )
 
 

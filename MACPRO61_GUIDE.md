@@ -1,5 +1,10 @@
 # MacPro6,1 (Late 2013 Mac Pro, Dual FirePro D500) Guide
 
+> [!CAUTION]
+> **ONLY FOR THE LATE 2013 MAC PRO (`MacPro6,1`) WITH DUAL AMD FIREPRO D500 GPUs — YOU ARE DOING THIS AT YOUR OWN RISK!**
+>
+> This is an unofficial community fork and guide with no warranty or official Dortania support. Always maintain a full backup and a verified, bootable fallback EFI USB drive before modifying your EFI or root volume.
+
 Hardware-verified notes, configurations, and troubleshooting for **OpenCore Legacy Patcher (`thin-macpro61`)** on the **Late 2013 Mac Pro (`MacPro6,1`)** with **Dual AMD FirePro D500 GPUs**.
 
 ---

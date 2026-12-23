@@ -70,7 +70,8 @@ class SysPatchHelpers:
             os.remove(source_path_file)
 
         # Need to write to a safe location
-        plistlib.dump(data, Path(source_path_file).open("wb"), sort_keys=False)
+        with Path(source_path_file).open("wb") as fh:
+            plistlib.dump(data, fh, sort_keys=False)
 
         if Path(source_path_file).exists():
             return True
@@ -78,28 +79,126 @@ class SysPatchHelpers:
         return False
 
 
-    def disable_window_server_caching(self):
+    def clear_amd_shader_caches(self, drivers: set[str]) -> None:
         """
-        Disable WindowServer's asset caching
+        Clear preexisting AMD shader caches
 
-        On legacy GCN GPUs, the WindowServer cache generated creates
-        corrupted Opaque shaders.
-
-        To work-around this, we disable WindowServer caching
-        And force macOS into properly generating the Opaque shaders
+        The newer shaders on disk do not work with Monterey's shader format
+        and will crash the MTLDriver, delete them so that we can generate
+        them for the Monterey drivers
         """
-
-        if self.constants.detected_os < os_data.os_data.ventura:
+        groups = {
+            "AMDMTLBronzeDriver.bundle":      "400[0-5]",
+            "AMDRadeonX5000MTLDriver.bundle": "500[0-2]",
+            "AMDRadeonX6000MTLDriver.bundle": "600[0-5]",
+        }
+        architectures = "|".join(group for driver, group in groups.items() if driver in drivers)
+        if not architectures:
             return
+        logging.info("Clearing AMD Metal shader caches")
+        result = subprocess_wrapper.run_as_root([
+            "/usr/bin/find", "-P", "-E", "/private/var/folders",
+            "-maxdepth", "9", "-type", "f",
+            "-regex", f".*/C/([^/]+/)*com[.]apple[.]metal/16777236_({architectures})/functions[.](data|list)",
+            "-delete",
+        ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if result.returncode != 0:
+            logging.warning("Could not clear all AMD shader caches")
+            subprocess_wrapper.log(result)
 
-        logging.info("Disabling WindowServer Caching")
-        # Invoke via 'bash -c' to resolve pathing
-        subprocess_wrapper.run_as_root(["/bin/bash", "-c", "/bin/rm -rf /private/var/folders/*/*/*/WindowServer/com.apple.WindowServer"])
-        # Disable writing to WindowServer folder
-        subprocess_wrapper.run_as_root(["/bin/bash", "-c", "/usr/bin/chflags uchg /private/var/folders/*/*/*/WindowServer"])
-        # Reference:
-        #   To reverse write lock:
-        #   'chflags nouchg /private/var/folders/*/*/*/WindowServer'
+
+    def clear_stale_preboot_migration_flags(self) -> bool:
+        """
+        Clear stuck Preboot -bsdmgroot / .com.apple.templatemigration flags.
+
+        When a user upgrades to macOS Tahoe (26.x) and boots via Safe Mode (-x)
+        to apply OCLP root patches, Safe Mode overrides boot.efi Kernel Flags
+        and skips TemplateMigrator. Subsequent normal boots pivot into
+        BaseSystem.dmg (bootMode='migration') where RSRHelper.kext forces a
+        restart before TemplateMigrator can clear -bsdmgroot, creating a loop.
+        """
+        if self.constants.detected_os < os_data.os_data.big_sur:
+            return False
+
+        preboot_uuid = self._resolve_preboot_uuid()
+        if not preboot_uuid:
+            return False
+
+        preboot_dir = Path("/System/Volumes/Preboot") / preboot_uuid
+        boot_plist = preboot_dir / "System/Library/CoreServices/com.apple.Boot.plist"
+        if not boot_plist.is_file():
+            return False
+
+        try:
+            with boot_plist.open("rb") as fh:
+                boot_data = plistlib.load(fh)
+        except Exception as e:
+            logging.warning(f"Could not read Preboot com.apple.Boot.plist: {e}")
+            return False
+
+        kernel_flags = str(boot_data.get("Kernel Flags", ""))
+        tokens = kernel_flags.split()
+        if "-bsdmgroot" not in tokens:
+            return False
+
+        new_flags = " ".join(tok for tok in tokens if tok != "-bsdmgroot")
+        logging.info("- Detected stale Preboot -bsdmgroot migration flag; clearing to prevent RSRHelper reboot loop")
+
+        backup_dir = Path("/Library/Relocated Extensions/preboot-migration-backup")
+        subprocess_wrapper.run_as_root(["/bin/mkdir", "-p", str(backup_dir)])
+
+        boot_plist_bak = backup_dir / "com.apple.Boot.plist.bak"
+        if not boot_plist_bak.exists():
+            subprocess_wrapper.run_as_root(["/bin/cp", "-p", str(boot_plist), str(boot_plist_bak)])
+
+        subprocess_wrapper.run_as_root([
+            "/usr/libexec/PlistBuddy",
+            "-c", f"Set ':Kernel Flags' '{new_flags}'",
+            str(boot_plist),
+        ])
+        lint_result = subprocess_wrapper.run_as_root(["/usr/bin/plutil", "-lint", str(boot_plist)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if lint_result.returncode != 0:
+            logging.warning("Preboot com.apple.Boot.plist failed plutil -lint after clearing -bsdmgroot")
+            subprocess_wrapper.log(lint_result)
+
+        migration_cookie = preboot_dir / "var/db/.com.apple.templatemigration"
+        if migration_cookie.exists():
+            cookie_bak = backup_dir / ".com.apple.templatemigration.bak"
+            if cookie_bak.exists():
+                cookie_bak = backup_dir / f".com.apple.templatemigration.bak.{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+            subprocess_wrapper.run_as_root(["/bin/mv", str(migration_cookie), str(cookie_bak)])
+
+        return True
+
+
+    @staticmethod
+    def _resolve_preboot_uuid() -> str:
+        """
+        Resolve active APFS Preboot UUID via IODeviceTree, falling back to diskutil.
+        """
+        try:
+            res = subprocess.run(
+                ["/usr/sbin/ioreg", "-p", "IODeviceTree", "-n", "chosen", "-r"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+            )
+            for line in res.stdout.splitlines():
+                if '"apfs-preboot-uuid"' in line and '<"' in line and '">' in line:
+                    return line.split('<"', 1)[1].split('">', 1)[0].strip()
+        except Exception:
+            pass
+
+        try:
+            res = subprocess.run(
+                ["/usr/sbin/diskutil", "info", "/System/Volumes/Data"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+            )
+            for line in res.stdout.splitlines():
+                if "Volume UUID:" in line:
+                    return line.split(":", 1)[1].strip()
+        except Exception:
+            pass
+
+        return ""
 
 
     def install_rsr_repair_binary(self):
