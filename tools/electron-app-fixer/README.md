@@ -54,7 +54,7 @@ sudo python3 tools/electron-app-fixer/electron_app_fixer.py uninstall --restore-
 - **Normal macOS UX**: Moves `Contents/MacOS/<exec>` → `<exec>.real` and installs a symlink-safe `bash` wrapper at `<exec>` with literal `shlex`-quoted flags. Dock icons, Spotlight, Finder drag-and-drop, and protocol links all work transparently.
 - **Automatic re-patching after app updates**:
   - Runs at **boot/login** (`RunAtLoad`)
-  - Watches **`/Applications`** and **`~/Applications`** (`WatchPaths`)
+  - Watches **`/Applications`**, **`~/Applications`**, and the non-wildcard parent directories of `nested_app_globs` (such as `~/Library/Application Support/discord`) via `WatchPaths`
   - Runs a lightweight **15-minute sweep** (`StartInterval: 900`, zero-write no-op when unchanged) to catch in-place self-updates that macOS `WatchPaths` doesn't recursively trigger on
 - **Fixes partial-update & legacy wrapper hazards**:
   - Detects apps already wrapped by `ElectronAppFixer.sh` and upgrades them safely without overwriting `.real`
@@ -65,7 +65,7 @@ sudo python3 tools/electron-app-fixer/electron_app_fixer.py uninstall --restore-
   - Uses an exclusive `flock` lock file so overlapping `launchd` triggers never collide
   - When running as `root` via `LaunchDaemon`, preserves non-root file ownership during `xattr -cr` and `codesign --force --deep --sign -` so Squirrel/ShipIt auto-updaters keep working
 - **Broad Electron detection, safe defaults**:
-  - Recursively scans `/Applications` and `~/Applications` (following symlinks with cycle protection, pruning inside `*.app`, skipping `/System/`)
+  - Recursively scans `/Applications` and `~/Applications` (following symlinks with cycle protection, pruning inside `*.app`, skipping `/System/`), plus `nested_app_globs` for self-updating nested Electron bundles (`~/Library/Application Support/discord/app-*/*.app`, `discordptb`, `discordcanary`)
   - Detects both `Contents/Frameworks/Electron Framework.framework` and `Contents/MacOS/Electron`
   - Excludes peripheral apps (`Jabra Direct.app`, `Logi Tune.app`, `logioptionsplus.app`, `Logi Options+.app`), `OpenCore-Patcher.app`, and Mac App Store apps (`_MASReceipt`) by default
 
@@ -88,6 +88,11 @@ Default locations:
     "/Applications",
     "~/Applications"
   ],
+  "nested_app_globs": [
+    "~/Library/Application Support/discord/app-*/*.app",
+    "~/Library/Application Support/discordptb/app-*/*.app",
+    "~/Library/Application Support/discordcanary/app-*/*.app"
+  ],
   "exclude_apps": [
     "Jabra Direct.app",
     "Logi Tune.app",
@@ -103,6 +108,7 @@ Default locations:
 }
 ```
 
+- **`nested_app_globs`**: Glob patterns for nested self-updating Electron bundles installed outside `scan_dirs` (defaults cover Discord Stable/PTB/Canary `app-*/*.app`). Existing `config.json` files inherit these defaults via `load_config`; under `sudo` system-scope installs, `~` expands to the invoking user's home directory automatically.
 - **`include_apps`**: Add full `.app` paths for Electron/CEF apps installed outside `scan_dirs` or lacking standard Electron markers.
 - **`exclude_apps` / `exclude_bundle_ids`**: Skip apps you prefer untouched (override peripherals temporarily with `--include-peripherals`).
 - **`skip_mas_apps`**: Kept `true` by default to protect Mac App Store receipts (`_MASReceipt`); override with `--include-mas` or set `false`.
@@ -116,3 +122,5 @@ Default locations:
 - **Ad-hoc re-signing prompts**: Because wrapping replaces `Contents/MacOS/<exec>` and re-signs with `codesign --force --deep --sign -`, macOS may re-prompt TCC privacy permissions or Keychain access once per newly wrapped app or after an app update.
 - **Currently running apps**: Quit (`Cmd+Q`) any running Electron app so the next sweep (or manual `fix`) wraps it and activates the flags on next launch.
 - **Full vendor signature recovery**: Reinstalling an app from its original DMG/installer restores its unmodified Apple developer signature.
+- **macOS 26 (Tahoe) Electron `_cornerMask` versions**: Keep Electron apps updated to Electron `>= 36.9.2`, `>= 37.6.0`, or `>= 38.2.0+`. Older builds (for example `Obsidian 1.8.10` on Electron `34.2.0` or `balenaEtcher 2.1.4` on Electron `37.2.4`) carry the private `_cornerMask` override that can trigger Tahoe `WindowServer` shadow-redraw bloat even when hybrid GPU flags are applied.
+- **Discord `phoenix-*` (CEF) staged bundles**: Discord may also stage `~/Library/Application Support/discord/phoenix-*/Discord.app`, which uses `Chromium Embedded Framework.framework` rather than `Electron Framework.framework`. If Discord switches from `app-*` to `phoenix-*`, add that `.app` path to `include_apps` (or extend CEF detection in `electron_app_fixer.py`).

@@ -79,7 +79,7 @@ Every deviation from upstream `dortania/OpenCore-Legacy-Patcher@feef30bf` (`Patc
 
 None of the utilities below are imported by `opencore_legacy_patcher/`, `payloads/`, or `ci_tooling/`:
 
-* **[`tools/electron-app-fixer/`](./tools/electron-app-fixer/README.md)** — Automated in-place Electron GPU flag wrapper (`--ignore-gpu-blocklist --disable-accelerated-2d-canvas --disable-gpu-rasterization`) and `LaunchDaemon`/`LaunchAgent` watcher for Dual FirePro D500s, plus `unittest` suite.
+* **[`tools/electron-app-fixer/`](./tools/electron-app-fixer/README.md)** — Automated in-place Electron GPU flag wrapper (`--ignore-gpu-blocklist --disable-accelerated-2d-canvas --disable-gpu-rasterization`) and `LaunchDaemon`/`LaunchAgent` watcher for Dual FirePro D500s (covering `/Applications`, `~/Applications`, and nested updater bundles such as Discord `app-*`), plus `unittest` suite.
 * **[`tools/clear-tahoe-migration-loop.sh`](./tools/clear-tahoe-migration-loop.sh)** — Safe Mode script that backs up Preboot `com.apple.Boot.plist`, removes stuck `-bsdmgroot`, and relocates `.com.apple.templatemigration`.
 * **[`tools/reset-oclp-smbios-defaults.sh`](./tools/reset-oclp-smbios-defaults.sh)** — Safe Mode script that resets carried-over `MacPro7,1` SMBIOS / `disallow_cpufriend` overrides back to native `MacPro6,1` defaults.
 * **[`tools/repair-tahoe-boot.sh`](./tools/repair-tahoe-boot.sh)** — Checks legacy `EnergyDriver.kext`, stale `AuxiliaryKernelExtensions.kc`, OCLP settings, and FileVault status.

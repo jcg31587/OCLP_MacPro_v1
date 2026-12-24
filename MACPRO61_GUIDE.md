@@ -40,7 +40,7 @@ python3 Build-Project.command                   # Build .app and .pkg installers
 
 ## 2. Chrome / Electron GPU Acceleration on Dual D500s
 
-Tested on **macOS Sequoia 15.8.3** + **Chrome 159** using **`Moderate` `MacPro7,1` SMBIOS spoofing**:
+Tested on **macOS Sequoia 15.8.3** (`Moderate` `MacPro7,1` SMBIOS) and **macOS Tahoe `26.7.4` (`25G429`)** (native `MacPro6,1` SMBIOS) with **Chrome 159** and **3× external displays normalized to 60 Hz** (`24E2QA` + 2× `DELL U2412M`):
 
 1. **SMBIOS Spoofing**: `Moderate` (`MacPro7,1`) bypasses Chromium/ANGLE's pre-2016 SMBIOS GPU blocklist on `MacPro6,1`.
 2. **Display Refresh Rate**: Normalize external monitors to **60 Hz** to avoid stutter across mixed-panel setups.
@@ -64,8 +64,10 @@ sudo python3 tools/electron-app-fixer/electron_app_fixer.py restore             
 sudo python3 tools/electron-app-fixer/electron_app_fixer.py uninstall --restore-apps
 ```
 
-- Recursively scans `/Applications` and `~/Applications` (detecting `Electron Framework.framework` and `Contents/MacOS/Electron`), while excluding peripheral daemons (`Jabra Direct`, `Logi Tune`, `logioptionsplus`, `Logi Options+`), `OpenCore-Patcher.app`, and Mac App Store apps (`_MASReceipt`) by default.
-- Watches both folders (`WatchPaths`), runs at login/boot (`RunAtLoad`), and runs a 15-minute zero-write sweep (`StartInterval`) so self-updates stay patched automatically; safely upgrades legacy `ElectronAppFixer.sh` wrappers, detects partial updates without overwriting newer binaries with stale `.real` copies, defers running apps until quit, and preserves non-root ownership when re-signing.
+- Recursively scans `/Applications` and `~/Applications` (detecting `Electron Framework.framework` and `Contents/MacOS/Electron`), plus `nested_app_globs` for Discord's self-updating nested bundles (`~/Library/Application Support/discord/app-*/*.app`, `discordptb`, `discordcanary`). Excludes peripheral daemons (`Jabra Direct`, `Logi Tune`, `logioptionsplus`, `Logi Options+`), `OpenCore-Patcher.app`, and Mac App Store apps (`_MASReceipt`) by default.
+  - *Why `nested_app_globs` matters:* `/Applications/Discord.app` is only a launcher stub. On macOS Tahoe `26.7.4`, running the unpatched nested `app-0.0.429/Discord.app` on Dual D500s triggered a `WindowServer` watchdog panic within ~2 minutes until wrapped with the 3 hybrid GPU flags.
+- Watches both scan folders and non-wildcard `nested_app_globs` parent directories (such as `~/Library/Application Support/discord`) via `WatchPaths`, runs at login/boot (`RunAtLoad`), and runs a 15-minute zero-write sweep (`StartInterval`) so self-updates stay patched automatically; safely upgrades legacy `ElectronAppFixer.sh` wrappers, detects partial updates without overwriting newer binaries with stale `.real` copies, defers running apps until quit, and preserves non-root ownership when re-signing.
+- **macOS 26 Tahoe Electron `_cornerMask` compatibility**: Keep Electron apps updated to Electron `>= 36.9.2`, `>= 37.6.0`, or `>= 38.2.0+` to avoid Tahoe `WindowServer` shadow-redraw bloat (check older installs such as `Obsidian 1.8.10` on Electron `34.2.0` or `balenaEtcher 2.1.4` on Electron `37.2.4`).
 - Note: VS Code's `~/.vscode/argv.json` only honors `disable-hardware-acceleration` (full CPU fallback) and ignores `ignore-gpu-blocklist` and `disable-gpu-rasterization`, so wrapping the app executable ensures the GPU process receives all 3 flags.
 
 ---

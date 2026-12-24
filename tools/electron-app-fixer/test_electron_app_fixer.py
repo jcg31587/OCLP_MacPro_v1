@@ -97,6 +97,7 @@ class TestElectronAppFixer(unittest.TestCase):
     def _config(self, **overrides: object) -> dict:
         cfg = eaf.load_config(self.root / "nonexistent.json")
         cfg["scan_dirs"] = [str(self.apps_dir), str(self.user_apps_dir)]
+        cfg["nested_app_globs"] = []
         cfg.update(overrides)
         return cfg
 
@@ -517,6 +518,55 @@ class TestElectronAppFixer(unittest.TestCase):
             rc_bad = eaf.main(["verify"])
         self.assertEqual(rc_bad, 1)
         self.assertIn("[MISSING] PID 201", err_bad.getvalue())
+
+    def test_nested_app_globs_discovery_and_watch_parent(self) -> None:
+        discord_root = self.other_dir / "Library" / "Application Support" / "discord"
+        app_version = discord_root / "app-0.0.429"
+        real_discord = _make_fake_app(app_version, "Discord.app", "com.hnc.Discord")
+        # Non-Electron launcher sub-bundle must NOT be discovered.
+        _make_fake_app(
+            app_version / "launcher",
+            "Discord.app",
+            "com.hnc.Discord",
+            electron_framework=False,
+        )
+        # Fake app inside Cache/ must never be matched by the app-* glob.
+        cache_dir = discord_root / "Cache"
+        _make_fake_app(cache_dir, "ShouldIgnore.app", "com.example.cache")
+
+        pattern = f"{discord_root}/app-*/*.app"
+        missing_pattern = f"{self.other_dir}/Library/Application Support/discordptb/app-*/*.app"
+        cfg = self._config(nested_app_globs=[pattern, missing_pattern])
+
+        targets, skipped = eaf.discover_electron_apps(cfg)
+        self.assertEqual([t["path"] for t in targets], [real_discord])
+        self.assertEqual(skipped, [])
+        self.assertEqual(eaf._glob_watch_parent(pattern), discord_root)
+
+        # Ensure override_scan_dirs disables nested_app_globs scanning.
+        override_targets, _ = eaf.discover_electron_apps(cfg, override_scan_dirs=[str(self.apps_dir)])
+        self.assertEqual(override_targets, [])
+
+        # Verify cmd_install --dry-run includes existing discord_root (and skips nonexistent discordptb).
+        fake_scope_paths = {
+            "support_dir": self.root / "support",
+            "config_path": self.root / "support" / "config.json",
+            "installed_script": self.root / "support" / "electron_app_fixer.py",
+            "plist_path": self.root / "LaunchAgents" / "test.plist",
+            "log_path": self.root / "test.log",
+            "lock_path": self.root / "support" / "fixer.lock",
+        }
+        with (
+            mock.patch.object(eaf, "scope_paths", return_value=fake_scope_paths),
+            mock.patch.object(eaf, "default_scan_dirs_for_scope", return_value=[str(self.apps_dir)]),
+            mock.patch.object(eaf, "default_nested_app_globs_for_scope", return_value=[pattern, missing_pattern]),
+            mock.patch.object(eaf, "get_running_commands", return_value=[]),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            rc = eaf.main(["install", "--scope", "user", "--dry-run"])
+        self.assertEqual(rc, 0)
+        self.assertIn(str(discord_root), out.getvalue())
+        self.assertNotIn("discordptb", out.getvalue())
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import glob
 import json
 import os
 import plistlib
@@ -55,6 +56,11 @@ DEFAULT_PERIPHERAL_APPS = [
 ]
 DEFAULT_EXCLUDE_APPS = [*DEFAULT_PERIPHERAL_APPS, "OpenCore-Patcher.app"]
 DEFAULT_EXCLUDE_BUNDLE_IDS = ["com.dortania.opencore-legacy-patcher"]
+DEFAULT_NESTED_APP_GLOBS = [
+    "~/Library/Application Support/discord/app-*/*.app",
+    "~/Library/Application Support/discordptb/app-*/*.app",
+    "~/Library/Application Support/discordcanary/app-*/*.app",
+]
 
 SYSTEM_SUPPORT_DIR = Path("/Library/Application Support/MacPro61-Electron-App-Fixer")
 SYSTEM_LAUNCHD_PLIST = Path(f"/Library/LaunchDaemons/{LABEL}.plist")
@@ -122,10 +128,43 @@ def default_scan_dirs_for_scope(scope: str) -> list[str]:
     return ["/Applications", "~/Applications"]
 
 
-def _default_config(scan_dirs: Optional[list[str]] = None) -> dict[str, Any]:
+def default_nested_app_globs_for_scope(scope: str) -> list[str]:
+    """Return default nested Electron updater bundle globs (e.g. Discord app-*) for a scope."""
+    resolved = resolve_scope(scope)
+    if resolved == "system":
+        user_home = resolve_invoking_user_home()
+        if str(user_home) not in ("/var/root", "/root"):
+            return [
+                f"{user_home}/Library/Application Support/discord/app-*/*.app",
+                f"{user_home}/Library/Application Support/discordptb/app-*/*.app",
+                f"{user_home}/Library/Application Support/discordcanary/app-*/*.app",
+            ]
+        return []
+    return list(DEFAULT_NESTED_APP_GLOBS)
+
+
+def _glob_watch_parent(pattern: str) -> Optional[Path]:
+    """Return the longest non-wildcard parent directory for a glob pattern."""
+    expanded = os.path.expanduser(str(pattern))
+    parts = Path(expanded).parts
+    prefix_parts: list[str] = []
+    for part in parts:
+        if glob.has_magic(part):
+            break
+        prefix_parts.append(part)
+    if not prefix_parts:
+        return None
+    return Path(*prefix_parts)
+
+
+def _default_config(
+    scan_dirs: Optional[list[str]] = None,
+    nested_app_globs: Optional[list[str]] = None,
+) -> dict[str, Any]:
     return {
         "flags": list(DEFAULT_FLAGS),
         "scan_dirs": list(scan_dirs) if scan_dirs is not None else ["/Applications", "~/Applications"],
+        "nested_app_globs": list(nested_app_globs) if nested_app_globs is not None else list(DEFAULT_NESTED_APP_GLOBS),
         "exclude_apps": list(DEFAULT_EXCLUDE_APPS),
         "exclude_bundle_ids": list(DEFAULT_EXCLUDE_BUNDLE_IDS),
         "include_apps": [],
@@ -155,9 +194,13 @@ def _resolve_active_config_path(explicit_config: Optional[str]) -> tuple[Path, b
     return scope_paths(resolve_scope("auto"))["config_path"], False
 
 
-def load_config(config_path: Path, scan_dirs_default: Optional[list[str]] = None) -> dict[str, Any]:
+def load_config(
+    config_path: Path,
+    scan_dirs_default: Optional[list[str]] = None,
+    nested_app_globs_default: Optional[list[str]] = None,
+) -> dict[str, Any]:
     """Load configuration JSON merged with defaults, enforcing strict types."""
-    config = _default_config(scan_dirs=scan_dirs_default)
+    config = _default_config(scan_dirs=scan_dirs_default, nested_app_globs=nested_app_globs_default)
     config_path = _expand_path(config_path)
     if not config_path.exists():
         return config
@@ -170,7 +213,7 @@ def load_config(config_path: Path, scan_dirs_default: Optional[list[str]] = None
     if not isinstance(raw, dict):
         raise ValueError(f"Config in {config_path} must be a JSON object")
 
-    for list_key in ("flags", "scan_dirs", "exclude_apps", "exclude_bundle_ids", "include_apps"):
+    for list_key in ("flags", "scan_dirs", "nested_app_globs", "exclude_apps", "exclude_bundle_ids", "include_apps"):
         if list_key in raw:
             if not isinstance(raw[list_key], list):
                 raise ValueError(f"Config key '{list_key}' must be a list")
@@ -184,13 +227,20 @@ def load_config(config_path: Path, scan_dirs_default: Optional[list[str]] = None
     return config
 
 
-def ensure_default_config(config_path: Path, scan_dirs: Optional[list[str]] = None) -> bool:
+def ensure_default_config(
+    config_path: Path,
+    scan_dirs: Optional[list[str]] = None,
+    nested_app_globs: Optional[list[str]] = None,
+) -> bool:
     """Create default config.json if it does not yet exist. Returns True if created."""
     config_path = _expand_path(config_path)
     if config_path.exists():
         return False
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(json.dumps(_default_config(scan_dirs=scan_dirs), indent=2) + "\n", encoding="utf-8")
+    config_path.write_text(
+        json.dumps(_default_config(scan_dirs=scan_dirs, nested_app_globs=nested_app_globs), indent=2) + "\n",
+        encoding="utf-8",
+    )
     return True
 
 
@@ -305,6 +355,24 @@ def discover_electron_apps(
             if key not in seen_paths:
                 seen_paths.add(key)
                 candidates.append((resolved, False))
+
+    if override_scan_dirs is None:
+        for raw_pattern in config.get("nested_app_globs", []):
+            expanded = os.path.expanduser(str(raw_pattern))
+            for match in sorted(glob.glob(expanded)):
+                match_path = Path(match)
+                if not match_path.is_dir() or match_path.suffix.lower() != ".app":
+                    continue
+                try:
+                    resolved = match_path.resolve()
+                except OSError:
+                    continue
+                if _is_under_system(resolved):
+                    continue
+                key = str(resolved)
+                if key not in seen_paths:
+                    seen_paths.add(key)
+                    candidates.append((resolved, False))
 
     for raw_include in config.get("include_apps", []):
         inc_path = _expand_path(raw_include)
@@ -1170,6 +1238,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     paths = scope_paths(scope)
     config_path = _expand_path(args.config) if args.config else paths["config_path"]
     scan_default = default_scan_dirs_for_scope(scope)
+    nested_default = default_nested_app_globs_for_scope(scope)
     installed_script = paths["installed_script"]
     plist_path = paths["plist_path"]
     log_path = paths["log_path"]
@@ -1181,11 +1250,19 @@ def cmd_install(args: argparse.Namespace) -> int:
         if src_script != installed_script.resolve():
             shutil.copy2(src_script, installed_script)
         os.chmod(installed_script, 0o755)
-        created_cfg = ensure_default_config(config_path, scan_dirs=scan_default)
+        created_cfg = ensure_default_config(
+            config_path,
+            scan_dirs=scan_default,
+            nested_app_globs=nested_default,
+        )
     else:
         created_cfg = not config_path.exists()
 
-    config = load_config(config_path, scan_dirs_default=scan_default)
+    config = load_config(
+        config_path,
+        scan_dirs_default=scan_default,
+        nested_app_globs_default=nested_default,
+    )
 
     if args.dry_run:
         fix_res = _run_fix_pass(config, dry_run=True, skip_running=True, settle_seconds=0.0)
@@ -1196,11 +1273,26 @@ def cmd_install(args: argparse.Namespace) -> int:
         except BlockingIOError:
             fix_res = None
 
+    watch_paths: list[str] = []
+    seen_watches: set[str] = set()
+    for raw_dir in config["scan_dirs"]:
+        expanded_dir = str(_expand_path(raw_dir))
+        if expanded_dir not in seen_watches:
+            seen_watches.add(expanded_dir)
+            watch_paths.append(expanded_dir)
+    for raw_pattern in config.get("nested_app_globs", []):
+        parent = _glob_watch_parent(raw_pattern)
+        if parent is not None and parent.is_dir():
+            parent_str = str(parent)
+            if parent_str not in seen_watches:
+                seen_watches.add(parent_str)
+                watch_paths.append(parent_str)
+
     plist_dict = build_launchd_plist(
         python_executable=sys.executable,
         installed_script=installed_script,
         config_path=config_path,
-        watch_paths=config["scan_dirs"],
+        watch_paths=watch_paths,
         log_path=log_path,
         start_interval=args.interval,
     )

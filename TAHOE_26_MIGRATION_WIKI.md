@@ -187,6 +187,21 @@ This is the exact chronological log of every issue hit during our live `MacPro6,
 
 ---
 
+### Issue 6 — Discord Self-Updater Nested Bundle (`app-*`) Triggering `WindowServer` Watchdog Panic
+
+- **Symptom:** After 35+ hours of clean Tahoe `26.7.4` uptime, launching Discord after an auto-update (`app-0.0.429`, Electron `44.13.2`) caused two `WindowServer` watchdog timeouts (`40s`, `80s`) followed by a `120s` kernel panic (`userspace watchdog timeout: no successful checkins from WindowServer`) within ~2 minutes (`2026-12-23 16:14–16:18`).
+- **Root Cause:** `/Applications/Discord.app` is a small launcher stub; Discord's self-updater extracts and executes the real Electron app from `~/Library/Application Support/discord/app-0.0.429/Discord.app`. Because `electron_app_fixer.py` previously scanned only `/Applications` and `~/Applications`, the nested bundle launched without the 3 required FirePro D500 hybrid GPU flags.
+- **Fix:**
+  - Added `nested_app_globs` (`~/Library/Application Support/discord/app-*/*.app`, `discordptb`, `discordcanary`) and non-wildcard parent-directory `WatchPaths` support to `tools/electron-app-fixer/electron_app_fixer.py` (`9/9` unit tests passing).
+  - Re-ran `python3 tools/electron-app-fixer/electron_app_fixer.py install --scope user`.
+  - Verified `~/Library/Application Support/discord/app-0.0.429/Discord.app` is patched and running cleanly with all 3 hybrid GPU flags active (`verify` = `OK`).
+- **Related Post-Install Notes:**
+  - **Electron `_cornerMask` Tahoe bug:** Keep Electron apps updated to `>= 36.9.2`, `>= 37.6.0`, or `>= 38.2.0+` to avoid `WindowServer` shadow-redraw bloat (older installs like `Obsidian 1.8.10` on Electron `34.2.0` or `balenaEtcher 2.1.4` on Electron `37.2.4` should be updated before heavy use).
+  - **Discord `phoenix-*` (CEF) staged bundle:** Discord also stages `~/Library/Application Support/discord/phoenix-*/Discord.app` using `Chromium Embedded Framework.framework` (`CEF`). It is not currently matched by `app-*/*.app` or `Electron Framework.framework` detection; if Discord switches to `phoenix-*`, add its `.app` path to `include_apps` (or extend CEF detection).
+  - **Initial `mediaanalysisd` crashes:** Post-upgrade `mediaanalysisd` `SIGSEGV` crashes inside `libcldcpuengine.dylib` (`OpenCL.framework` non-AVX2 CPU path) self-resolved once initial Photos/media indexing finished (`0` crashes across 35h+ continuous uptime, idling at `27 MB` physical RAM / `0%` CPU).
+
+---
+
 ### Bonus Note — `OCLP_PHT_ERROR_INVALID_TEAM_ID` (Exit Code `166`) When Running From Source
 
 - **Symptom:** Running OCLP from a forked source checkout failed to mount the EFI partition:
@@ -260,5 +275,11 @@ Measured on the first clean normal boot into **macOS Tahoe `26.7.4` (`25G429`)**
 | **Audio (`AppleHDA 600.2`)** | PASS | Built-in Output (Internal Speakers) and DisplayPort Audio both active |
 | **Network & Bluetooth** | PASS | Wired Ethernet active; BCM4360 Wi-Fi (`AirPort.BrcmNIC 1400.1.1` + `AirportBrcmFixup 2.2.1`) powered On; Bluetooth `BCM_20702B0` On |
 | **NVMe SSD** | PASS | PCIe x4 `5.0 GT/s`, `TRIM: Yes` |
-| **Electron Hybrid GPU Fixer** | PASS | 7/7 Electron apps patched & `codesign --verify --deep --strict` = `OK`; live GPU process verified all 3 flags active; user `LaunchAgent` `loaded`; 8/8 unit tests pass |
-| **Display Check Note** | INFO | 1 display (`1920x1080 @ 60 Hz`, 30-bit color) connected during validation; plug in remaining external displays as needed |
+| **Electron Hybrid GPU Fixer** | PASS | 7/7 Electron apps patched & `codesign --verify --deep --strict` = `OK` (including nested Discord `app-0.0.429` bundle); live GPU processes verified all 3 flags active; user `LaunchAgent` `loaded`; 9/9 unit tests pass |
+| **Display Check Note** | INFO | 1 display (`1920x1080 @ 60 Hz`, 30-bit color) connected during initial post-boot validation; 3-display check recorded below |
+
+### Extended Soak Test & Multi-Monitor Verification (Dec 23, 2026)
+
+- **3-Display Multi-Monitor:** `24E2QA` (Main, `1920×1080 @ 60 Hz`) + 2× `DELL U2412M` (`1920×1200 @ 60 Hz`), all 30-bit color online on `Slot-2` (`GFX2`).
+- **35-Hour Continuous Soak (macOS 26 Memory Leak Check):** `90%` RAM free (64 GB ECC), `0 B` swap, `0` pages compressed, `WindowServer` steady at `559 MB` physical RAM with full default Liquid Glass (no Reduce Transparency needed), `0 B` leaked/non-reusable VRAM on both D500s, `Plash` + WebKit flat (`160–169 MB` per WebContent worker), and `0` crashes/panics during the 35h window.
+- **Post-Discord-Fix Re-Validation (`2h 43m` uptime):** `30 PASS, 0 WARN` on `./tools/tahoe-post-boot-validate.sh`; `91%` RAM free / `0 B` swap / `0` compressed; `WindowServer` `11.0%` CPU / `294 MB` physical RAM; GPU 1 `65°C` / `2,684 MB` free / `recoveryCount=0`; GPU 2 `69°C` / `906 MB` free (`1,140 MB` reusable, `0 B` non-reusable) / `recoveryCount=0`; Discord `0.0.429` + Antigravity both verified with all 3 hybrid GPU flags active; Chrome `159` `--gpu-recent-crash-count=0`; `0` crashes/panics since reboot.
